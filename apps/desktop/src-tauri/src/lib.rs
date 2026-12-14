@@ -1,3 +1,4 @@
+mod chat;
 mod commands;
 mod state;
 mod tray;
@@ -77,6 +78,14 @@ pub fn run() {
             commands::get_engine_status,
             commands::restart_engine,
             commands::get_actions,
+            chat::chat_send,
+            chat::chat_cancel,
+            chat::chat_running,
+            chat::chat_confirm,
+            chat::list_conversations,
+            chat::get_conversation,
+            chat::delete_conversation,
+            chat::llm_status,
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar NOVA");

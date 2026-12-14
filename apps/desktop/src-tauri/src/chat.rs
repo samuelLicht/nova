@@ -1,0 +1,280 @@
+//! Chat con el modelo local: un turno a la vez, en un hilo aparte, y los
+//! eventos llegan a la ventana como `chat-event`.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::{Duration, Instant};
+
+use nova_core::agent::{ChatEvent, Confirmer, Turn, TurnSettings};
+use nova_core::chats::{Conversation, StoredMessage};
+use nova_core::config::Config;
+use nova_core::diagnostics;
+use nova_core::llm::{has_model, Ollama};
+use nova_core::persona::system_prompt;
+use nova_core::tools::{SystemHost, ToolContext, Toolbox};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, State};
+
+use crate::state::AppState;
+
+type CmdResult<T> = Result<T, String>;
+
+/// Tiempo que espera una confirmación antes de darla por negada.
+const CONFIRM_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// Confirmaciones pendientes de herramientas peligrosas.
+#[derive(Default)]
+pub struct PendingConfirms {
+    answers: Mutex<HashMap<String, Option<bool>>>,
+    changed: Condvar,
+}
+
+impl PendingConfirms {
+    /// Guarda la respuesta del usuario. `false` si no había nada esperando.
+    pub fn answer(&self, call_id: &str, approved: bool) -> bool {
+        let mut answers = self.answers.lock().unwrap();
+        match answers.get_mut(call_id) {
+            Some(slot) => {
+                *slot = Some(approved);
+                self.changed.notify_all();
+                true
+            }
+            None => false,
+        }
+    }
+}
+
+impl Confirmer for PendingConfirms {
+    fn wait(&self, call_id: &str, cancel: &AtomicBool) -> bool {
+        let deadline = Instant::now() + CONFIRM_TIMEOUT;
+        let mut answers = self.answers.lock().unwrap();
+        answers.insert(call_id.to_string(), None);
+        let approved = loop {
+            if let Some(Some(answer)) = answers.get(call_id) {
+                break *answer;
+            }
+            if cancel.load(Ordering::Relaxed) || Instant::now() >= deadline {
+                break false;
+            }
+            answers = self
+                .changed
+                .wait_timeout(answers, Duration::from_millis(250))
+                .unwrap()
+                .0;
+        };
+        answers.remove(call_id);
+        approved
+    }
+}
+
+#[derive(Default)]
+pub struct ChatRuntime {
+    /// Señal de cancelación del turno en curso, si hay uno.
+    running: Mutex<Option<Arc<AtomicBool>>>,
+    confirms: Arc<PendingConfirms>,
+    host: Mutex<Option<Arc<SystemHost>>>,
+}
+
+impl ChatRuntime {
+    fn host(&self) -> CmdResult<Arc<SystemHost>> {
+        let mut host = self.host.lock().unwrap();
+        if host.is_none() {
+            *host = Some(Arc::new(SystemHost::new().map_err(|e| e.to_string())?));
+        }
+        Ok(host.clone().unwrap())
+    }
+}
+
+/// Modelo configurado o, si está vacío, el recomendado para este equipo.
+fn chosen_model(state: &AppState, config: &Config) -> String {
+    if !config.ai.model.trim().is_empty() {
+        return config.ai.model.trim().to_string();
+    }
+    let mut hardware = state.hardware.lock().unwrap();
+    if hardware.is_none() {
+        *hardware = diagnostics::hardware_report().ok();
+    }
+    hardware
+        .as_ref()
+        .map(|h| h.recommendation.llm_model.clone())
+        .unwrap_or_else(|| "qwen3.5:4b".into())
+}
+
+#[tauri::command]
+pub fn chat_send(app: AppHandle, conversation_id: Option<i64>, text: String) -> CmdResult<()> {
+    let state = app.state::<AppState>();
+    let cancel = {
+        let mut running = state.chat.running.lock().unwrap();
+        if running.is_some() {
+            return Err("Espera a que termine la respuesta actual.".into());
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        *running = Some(cancel.clone());
+        cancel
+    };
+    let handle = app.clone();
+    std::thread::spawn(move || {
+        let state = handle.state::<AppState>();
+        if let Err(message) = run_turn(&handle, &state, conversation_id, &text, &cancel) {
+            let _ = handle.emit(
+                "chat-event",
+                ChatEvent::Error {
+                    kind: "otro".into(),
+                    message,
+                },
+            );
+        }
+        *state.chat.running.lock().unwrap() = None;
+        let _ = handle.emit("chat-idle", ());
+    });
+    Ok(())
+}
+
+fn run_turn(
+    app: &AppHandle,
+    state: &AppState,
+    conversation_id: Option<i64>,
+    text: &str,
+    cancel: &AtomicBool,
+) -> CmdResult<()> {
+    let config = state.config.lock().unwrap().clone();
+    let model = chosen_model(state, &config);
+    let host = state.chat.host()?;
+    let backend = Ollama::new(&config.ai.ollama_url);
+    let toolbox = Toolbox::default();
+    let folders = config.permissions.allowed_folders.clone();
+    let now = chrono_now();
+    let turn = Turn {
+        db: &state.db,
+        backend: &backend,
+        toolbox: &toolbox,
+        tools: ToolContext {
+            allowed_folders: &folders,
+            host: host.as_ref(),
+        },
+        confirmer: state.chat.confirms.as_ref(),
+        settings: TurnSettings {
+            model,
+            think: config.ai.think,
+            keep_alive_secs: config.ai.keep_alive_secs,
+            context_tokens: config.ai.context_tokens,
+            system_prompt: system_prompt(&config.user, now, &folders),
+        },
+        cancel,
+    };
+    // Los errores del turno ya llegan a la ventana como evento.
+    let _ = turn.run(conversation_id, text, &mut |event| {
+        let _ = app.emit("chat-event", event);
+    });
+    Ok(())
+}
+
+fn chrono_now() -> chrono::DateTime<chrono::FixedOffset> {
+    chrono::Local::now().fixed_offset()
+}
+
+#[tauri::command]
+pub fn chat_cancel(state: State<'_, AppState>) -> bool {
+    match state.chat.running.lock().unwrap().as_ref() {
+        Some(cancel) => {
+            cancel.store(true, Ordering::Relaxed);
+            true
+        }
+        None => false,
+    }
+}
+
+#[tauri::command]
+pub fn chat_running(state: State<'_, AppState>) -> bool {
+    state.chat.running.lock().unwrap().is_some()
+}
+
+#[tauri::command]
+pub fn chat_confirm(state: State<'_, AppState>, call_id: String, approved: bool) -> bool {
+    state.chat.confirms.answer(&call_id, approved)
+}
+
+#[tauri::command]
+pub fn list_conversations(state: State<'_, AppState>) -> CmdResult<Vec<Conversation>> {
+    state.db.list_conversations(100).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn get_conversation(state: State<'_, AppState>, id: i64) -> CmdResult<Vec<StoredMessage>> {
+    state
+        .db
+        .conversation_messages(id, None)
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn delete_conversation(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
+    if let Some(cancel) = state.chat.running.lock().unwrap().as_ref() {
+        cancel.store(true, Ordering::Relaxed);
+    }
+    state.db.delete_conversation(id).map_err(|e| e.to_string())
+}
+
+#[derive(Debug, Serialize)]
+pub struct LlmStatus {
+    pub available: bool,
+    pub version: Option<String>,
+    pub model: String,
+    pub model_ready: bool,
+    pub models: Vec<String>,
+}
+
+#[tauri::command]
+pub async fn llm_status(app: AppHandle) -> CmdResult<LlmStatus> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let config = state.config.lock().unwrap().clone();
+        let model = chosen_model(&state, &config);
+        let status = Ollama::new(&config.ai.ollama_url).status();
+        Ok(LlmStatus {
+            available: status.available,
+            version: status.version,
+            model_ready: has_model(&status.models, &model),
+            model,
+            models: status.models,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn confirmation_answers_reach_the_waiting_turn() {
+        let confirms = Arc::new(PendingConfirms::default());
+        let cancel = Arc::new(AtomicBool::new(false));
+        let waiter = {
+            let confirms = confirms.clone();
+            let cancel = cancel.clone();
+            std::thread::spawn(move || confirms.wait("7-0", &cancel))
+        };
+        while !confirms.answer("7-0", true) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(waiter.join().unwrap());
+        assert!(!confirms.answer("7-0", true), "ya no está pendiente");
+    }
+
+    #[test]
+    fn cancelling_denies_a_pending_confirmation() {
+        let confirms = Arc::new(PendingConfirms::default());
+        let cancel = Arc::new(AtomicBool::new(false));
+        let waiter = {
+            let confirms = confirms.clone();
+            let cancel = cancel.clone();
+            std::thread::spawn(move || confirms.wait("8-0", &cancel))
+        };
+        std::thread::sleep(Duration::from_millis(50));
+        cancel.store(true, Ordering::Relaxed);
+        assert!(!waiter.join().unwrap());
+    }
+}

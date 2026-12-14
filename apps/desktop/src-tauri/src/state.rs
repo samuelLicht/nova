@@ -20,6 +20,7 @@ pub struct AppState {
     pub hardware: Mutex<Option<HardwareReport>>,
     /// `None` si el sistema no se pudo leer al arrancar.
     pub sys: Mutex<Option<System>>,
+    pub chat: crate::chat::ChatRuntime,
 }
 
 impl AppState {
@@ -33,6 +34,7 @@ impl AppState {
             engine_status: Mutex::new(EngineStatus::Detenido),
             hardware: Mutex::new(None),
             sys: Mutex::new(nova_core::diagnostics::new_system().ok()),
+            chat: crate::chat::ChatRuntime::default(),
         }
     }
 
