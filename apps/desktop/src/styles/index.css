@@ -1,0 +1,107 @@
+@import "tailwindcss";
+@import "@fontsource-variable/sora";
+@import "@fontsource-variable/manrope";
+@import "@fontsource-variable/jetbrains-mono";
+
+@theme {
+  --font-display: "Sora Variable", system-ui, sans-serif;
+  --font-sans: "Manrope Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+
+  /* Negro profundo y grafito */
+  --color-ink: #08080a;
+  --color-surface: #111114;
+  --color-raised: #18181c;
+  --color-line: #26262c;
+
+  /* Texto cálido, todo con contraste AA sobre el fondo */
+  --color-fg: #edeae8;
+  --color-fg-2: #a7a2a3;
+  --color-fg-3: #857f81;
+
+  /* El acento se reemplaza en tiempo real desde la configuración */
+  --color-accent: var(--accent, #d0213b);
+  --color-accent-text: var(--accent-text, #ef5167);
+  --color-accent-deep: var(--accent-deep, #5e1320);
+  --color-accent-soft: var(--accent-soft, #240b10);
+
+  --color-ok: #6fcf97;
+  --color-warn: #e8b04b;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-ink);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01", "tnum";
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+input,
+textarea {
+  user-select: text;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent-text);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--color-accent-deep);
+}
+
+/* Núcleo: respira despacio en reposo */
+@keyframes nova-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.04);
+    opacity: 1;
+  }
+}
+
+@keyframes nova-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.nova-breathe {
+  animation: nova-breathe 5.5s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.nova-spin {
+  animation: nova-spin 60s linear infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .follow-system *,
+  .follow-system *::before,
+  .follow-system *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -1,0 +1,83 @@
+import { useEffect, useMemo } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { TopBar } from "./components/TopBar";
+import { api } from "./lib/api";
+import { accentPalette } from "./lib/color";
+import { History } from "./pages/History";
+import { Home } from "./pages/Home";
+import { Performance } from "./pages/Performance";
+import { Settings } from "./pages/Settings";
+import { Upcoming } from "./pages/Upcoming";
+import { useApp, type PageId } from "./store/app";
+
+function Page({ page }: { page: PageId }) {
+  switch (page) {
+    case "inicio":
+      return <Home />;
+    case "rendimiento":
+      return <Performance />;
+    case "historial":
+      return <History />;
+    case "configuracion":
+      return <Settings />;
+    default:
+      return <Upcoming page={page} />;
+  }
+}
+
+export default function App() {
+  const page = useApp((s) => s.page);
+  const config = useApp((s) => s.config);
+  const error = useApp((s) => s.error);
+  const load = useApp((s) => s.load);
+  const setEngine = useApp((s) => s.setEngine);
+
+  useEffect(() => {
+    void load();
+    const unlisten = api.onEngineStatus(setEngine);
+    return () => {
+      void unlisten.then((fn) => fn());
+    };
+  }, [load, setEngine]);
+
+  const palette = useMemo(() => accentPalette(config?.appearance.accent ?? "#D0213B"), [config?.appearance.accent]);
+  const reduce = config?.appearance.reduce_motion;
+  const motionClass = reduce === true ? "reduce-motion" : reduce === false ? "" : "follow-system";
+
+  return (
+    <div
+      className={`flex h-full flex-col ${motionClass}`}
+      style={
+        {
+          // Las utilidades de Tailwind leen --color-accent*, que se resuelve
+          // en :root; por eso se reemplazan aquí directamente.
+          "--color-accent": palette.base,
+          "--color-accent-text": palette.text,
+          "--color-accent-deep": palette.deep,
+          "--color-accent-soft": palette.soft,
+        } as React.CSSProperties
+      }
+    >
+      <TopBar />
+      {error && (
+        <div role="alert" className="border-b border-line bg-accent-soft px-5 py-2 text-sm text-fg">
+          {error}
+        </div>
+      )}
+      <main className="min-h-0 flex-1 overflow-y-auto px-8 py-7">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={page}
+            className="h-full"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: reduce ? 0 : 0.18, ease: "easeOut" }}
+          >
+            <Page page={page} />
+          </motion.div>
+        </AnimatePresence>
+      </main>
+    </div>
+  );
+}
