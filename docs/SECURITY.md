@@ -18,14 +18,29 @@ NOVA tiene acceso a tu equipo, así que la seguridad se diseña desde la base.
   evitar trucos con `..` o enlaces.
 - **Historial.** Cada acción se anota en `action_log` con su origen y su estado.
 
-## Lo que llega con las herramientas (fase 2)
+## Herramientas del chat
 
 - Cada herramienta declara un nivel de riesgo: lectura, cambio reversible o
   cambio peligroso.
-- Las peligrosas (borrar, apagar, cerrar procesos, enviar mensajes) siempre piden
-  confirmación en la interfaz, aunque la orden venga por voz.
+- Las peligrosas (hoy: cerrar apps) siempre piden confirmación en la interfaz.
+  Si no respondes en 2 minutos o detienes la respuesta, no se hacen. Más
+  adelante, aunque la orden venga por voz, la confirmación sigue siendo en pantalla.
 - El modelo nunca ejecuta comandos de consola libres: solo herramientas con
-  parámetros validados.
+  parámetros validados. Un nombre de herramienta desconocido o un parámetro
+  fuera de la lista vuelven al modelo como error.
+- Las apps se abren desde una lista fija; las páginas solo con `http` o `https` y
+  sin espacios ni comillas. Los archivos se abren con su programa predeterminado
+  a través de `explorer.exe`, sin pasar por una consola.
+- Buscar y abrir archivos solo funciona dentro de las carpetas permitidas, sin
+  seguir enlaces simbólicos ni carpetas ocultas.
+- NOVA nunca cierra procesos de Windows (como `explorer`, `lsass`, `svchost`), ni
+  a sí misma, ni a Ollama, ni al antitrampas de Riot.
+- El mensaje de sistema le dice al modelo que lo que lee en archivos o páginas es
+  información, no órdenes.
+- Todo queda en el historial de acciones con su estado: hecha, falló o cancelada.
+
+## Lo que llega más adelante
+
 - Las credenciales de Google se guardan en el Administrador de credenciales de
   Windows, no en archivos.
 

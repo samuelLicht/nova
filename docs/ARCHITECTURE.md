@@ -10,10 +10,10 @@ NOVA tiene tres piezas que corren en el mismo equipo.
 ┌───────────────────────────────▼────────────────────────────────────────────┐
 │  App Tauri (Rust)                                                          │
 │  - bandeja, una sola instancia, inicio con Windows                         │
-│  - nova-core: config TOML, SQLite, diagnóstico, motor, (luego) herramientas │
+│  - nova-core: config TOML, SQLite, diagnóstico, motor, chat, herramientas  │
 └──────────────┬─────────────────────────────────────────┬───────────────────┘
                │ HTTP + WebSocket en 127.0.0.1           │ HTTP en 127.0.0.1
-               │ con token de sesión                     │ (desde la fase 2)
+               │ con token de sesión                     │ (streaming NDJSON)
 ┌──────────────▼──────────────┐               ┌──────────▼──────────┐
 │  Motor de voz (Python)      │               │  Ollama             │
 │  nova_voice                 │               │  Qwen 3.5           │
@@ -28,7 +28,7 @@ NOVA tiene tres piezas que corren en el mismo equipo.
    y el historial quedan en un solo lugar.
 3. **Toda acción sobre el equipo pasa por una herramienta.** Cada herramienta
    declara sus parámetros, su nivel de riesgo y si necesita confirmación; Rust la
-   valida y la anota en `action_log` (fase 2 en adelante).
+   valida y la anota en `action_log`.
 4. **El rendimiento es configurable.** El perfil (bajo, equilibrado, rendimiento)
    decide qué modelos se cargan y cuánto tiempo se quedan en memoria.
 
@@ -37,9 +37,28 @@ NOVA tiene tres piezas que corren en el mismo equipo.
 | Módulo | Qué hace |
 | --- | --- |
 | `config` | `config.toml` en la carpeta de datos de la app. Valores por defecto para lo que falte, validación (acento hexadecimal, frases, carpetas absolutas, Ollama solo local) y guardado atómico. |
-| `db` | `nova.db` en modo WAL con migraciones numeradas. Hoy: `action_log`. |
+| `db` | `nova.db` en modo WAL con migraciones numeradas: `action_log`, `conversations` y `messages`. |
 | `diagnostics` | CPU, RAM y sistema con `sysinfo`; GPU con `nvidia-smi`. Recomienda modelos según VRAM y RAM. |
 | `engine` | Lanza `python -m nova_voice`, espera a que responda `/health`, lo reinicia y lo cierra. |
+| `llm` | Cliente de Ollama: `/api/chat` en streaming, estado, modelos instalados y descarga de memoria. Detrás del trait `ChatBackend`, así las pruebas usan un modelo falso. |
+| `chats` | Guarda y lee conversaciones y mensajes, con título a partir del primer mensaje. |
+| `tools` | Herramientas que el modelo puede pedir: esquema, nivel de riesgo, validación y ejecución a través del trait `Host`. |
+| `persona` | Mensaje de sistema con el nombre, la fecha, las carpetas permitidas y las reglas de comportamiento. |
+| `agent` | Un turno completo: guarda el mensaje, habla con el modelo, ejecuta herramientas (hasta 6 rondas), pide confirmación en las peligrosas y emite eventos a la ventana. |
+
+## Un turno de chat
+
+1. La ventana llama `chat_send`. Rust arranca el turno en un hilo aparte; solo
+   hay un turno a la vez.
+2. El agente arma el mensaje de sistema más los últimos 30 mensajes y llama a
+   Ollama con las definiciones de herramientas.
+3. El texto llega por partes como eventos `chat-event` (`delta`).
+4. Si el modelo pide herramientas, cada una se valida y se ejecuta. Las
+   peligrosas emiten `tool_start` con `needs_confirmation` y esperan
+   `chat_confirm` hasta 2 minutos; sin respuesta, no se hacen.
+5. El resultado vuelve al modelo y se repite hasta que conteste sin pedir más.
+6. `chat_cancel` detiene el turno en el siguiente pedazo de texto; lo escrito
+   hasta ahí se guarda.
 
 ## Motor de voz
 

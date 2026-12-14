@@ -11,15 +11,19 @@
 - [x] Interfaz: inicio, rendimiento, historial, configuración
 - [x] Ícono
 - [x] Documentación y CI
-- [ ] Probar en Windows 11 (lo hace Samuel)
+- [x] Probar en Windows 11 (lo hizo Samuel el 14 de diciembre de 2026)
 
 ## Fase 2
 
-- [ ] Cliente de Ollama en Rust con streaming
-- [ ] Página de chat
-- [ ] Registro de herramientas: definición, validación de parámetros, niveles de riesgo
-- [ ] Confirmación en la interfaz para acciones peligrosas
-- [ ] Primeras herramientas: abrir apps, buscar archivos en carpetas permitidas, volumen, hora y fecha
+- [x] Cliente de Ollama en Rust con streaming
+- [x] Conversaciones guardadas en SQLite
+- [x] Personalidad de NOVA (mensaje de sistema)
+- [x] Registro de herramientas: definición, validación de parámetros, niveles de riesgo
+- [x] Confirmación en la interfaz para acciones peligrosas
+- [x] Primeras herramientas: hora y fecha, estado del equipo, buscar y abrir archivos, abrir apps, abrir páginas, buscar en Google, cerrar apps
+- [x] Página de chat
+- [ ] Probar con Ollama y `qwen3.5:9b` en Windows 11 (lo hace Samuel)
+- [ ] Volumen del sistema (pasa a la fase 3, junto con el audio)
 
 ## Más adelante
 

@@ -19,3 +19,17 @@ proyecto usa [versionado semántico](https://semver.org/lang/es/).
   acciones, configuración y avance de las secciones de las próximas fases.
 - Ícono de la app.
 - Documentación inicial y CI.
+- Chat con el modelo local por Ollama: respuestas en vivo, se pueden detener, y
+  las conversaciones quedan guardadas en SQLite.
+- Personalidad de NOVA: español, de tú, corto y honesto sobre lo que aún no sabe hacer.
+- Herramientas con validación y niveles de riesgo: fecha y hora, estado del
+  equipo, buscar y abrir archivos en carpetas permitidas, abrir apps de una lista,
+  abrir páginas, buscar en Google y cerrar apps (esta última pide permiso).
+- Página de chat con lista de conversaciones, avisos de herramientas, tarjeta de
+  confirmación y pasos para instalar Ollama si falta.
+- Configuración del modelo de IA: elegir otro modelo y la opción de pensar antes
+  de responder.
+
+### Cambiado
+
+- El historial muestra los nombres de las herramientas y sus parámetros.

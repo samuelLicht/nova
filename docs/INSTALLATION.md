@@ -13,8 +13,7 @@ Por ahora NOVA se ejecuta desde el código. El instalador llega en la fase 6.
 | Python | 3.11, 3.12 o 3.13 | Motor de voz |
 | uv (opcional) | cualquiera | Entorno de Python más rápido |
 | WebView2 | viene con Windows 11 | Ventana |
-
-Ollama se instala en la fase 2.
+| Ollama | actual | Modelo de lenguaje del chat (ver más abajo) |
 
 ## Pasos
 
@@ -61,6 +60,26 @@ Ollama se instala en la fase 2.
    ```
 
    La primera compilación de Rust tarda varios minutos; las siguientes son rápidas.
+
+## Ollama y el modelo (para el chat)
+
+NOVA piensa con [Ollama](https://ollama.com), que es gratis y corre el modelo en
+tu GPU sin internet.
+
+```powershell
+winget install Ollama.Ollama
+```
+
+Cierra y vuelve a abrir PowerShell, y descarga el modelo recomendado para tu
+equipo (con 12 GB de VRAM es `qwen3.5:9b`, unos 6,6 GB):
+
+```powershell
+ollama pull qwen3.5:9b
+ollama run qwen3.5:9b "hola, responde en una frase"
+```
+
+Ollama queda en la bandeja y arranca con Windows. Si eliges otro modelo en
+Configuración → Modelo de IA, descárgalo antes con `ollama pull`.
 
 ## Dónde quedan los datos
 
