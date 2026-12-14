@@ -30,6 +30,33 @@ proyecto usa [versionado semántico](https://semver.org/lang/es/).
 - Configuración del modelo de IA: elegir otro modelo y la opción de pensar antes
   de responder.
 
+- Voz: «Hey Nova» u «Oye Nova» la despiertan, también en una sola frase
+  («Oye Nova, ¿qué hora es?»). Detección de voz con Silero, frase de activación
+  con Whisper `base` en CPU y órdenes con Whisper `large-v3-turbo` en la GPU (pasa
+  a la CPU si falta CUDA).
+- NOVA responde hablando con Kokoro (Dora, Alex o Santa), con velocidad
+  ajustable, y lee en voz alta cualquier respuesta del chat.
+- Atajo global (Ctrl+Shift+Space por defecto) para hablarle, cancelar o callarla.
+- Núcleo flotante en la esquina mientras escucha, piensa o habla, y estados del
+  núcleo: activándose, escuchando, pensando, hablando, ejecutando, esperando
+  confirmación y error.
+- Lo que dices por voz aparece en el chat y sigue la conversación abierta. Si una
+  orden hablada necesita permiso, NOVA lo pide en la pantalla.
+- Herramienta de volumen: consultar, subir, bajar, fijar y silenciar.
+- Configuración → Voz: micrófono y salida, voz con muestra, velocidad, atajo,
+  modelo para entender y descarga de los modelos (unos 2,1 GB, una sola vez).
+- Para pruebas sin micrófono: `NOVA_FAKE_MIC` y `NOVA_FAKE_SPEAKER`.
+
 ### Cambiado
 
 - El historial muestra los nombres de las herramientas y sus parámetros.
+- NOVA solo ejecuta acciones que cambian algo (abrir, cerrar, volumen, búsquedas
+  web) si tu último mensaje las pide. Antes podía abrir el navegador ante una
+  pregunta.
+- Al recomendar apps o servicios, NOVA da primero opciones gratis y avisa cuando
+  algo es de pago.
+
+### Corregido
+
+- En Windows, un puerto cerrado de Ollama se reporta como «Ollama no está abierto».
+- El motor de voz incluye `websockets`; sin esa biblioteca el canal con la app no abría.

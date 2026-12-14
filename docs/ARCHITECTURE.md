@@ -60,6 +60,42 @@ NOVA tiene tres piezas que corren en el mismo equipo.
 6. `chat_cancel` detiene el turno en el siguiente pedazo de texto; lo escrito
    hasta ahí se guarda.
 
+## Voz
+
+```
+micrófono ─► Silero VAD ─► frase completa
+                              │
+             Whisper base (CPU) lee los primeros 3,5 s
+                              │ ¿dice «Hey Nova» u «Oye Nova»?
+                              ▼
+        Whisper large-v3-turbo (GPU) transcribe la orden
+                              │ evento «transcript»
+                              ▼
+   Rust: turno de chat (Source::Voz) ─► Ollama y herramientas
+                              │ respuesta final
+                              ▼
+                  Kokoro (CPU) ─► audífonos
+```
+
+- El motor de voz y la app hablan por un WebSocket en `127.0.0.1` con el mismo
+  token del motor. Rust usa un cliente `tungstenite` en su propio hilo; los
+  pedidos llevan `id` y las respuestas vuelven a quien preguntó.
+- Mientras espera la frase, solo corre la detección de voz y, cuando alguien
+  habla, Whisper `base` en la CPU. El modelo grande solo se usa para la orden.
+- La frase de activación se busca en el texto de Whisper con variantes («Ey»,
+  «Oie», «Noba», «Inova»…). Se eligió así y no Vosk porque permite decir la frase y
+  la orden de un tirón, funciona igual con «Hey» y «Oye», y se puede probar en CI.
+- Las respuestas por voz piden al modelo una o dos frases sin markdown. Kokoro
+  sintetiza la siguiente frase mientras suena la anterior.
+- Si una orden hablada necesita confirmación, NOVA lo dice en voz alta y abre el
+  chat: la confirmación siempre es en pantalla.
+- El atajo global usa `RegisterHotKey` de Windows (plugin de Tauri): no lee el
+  teclado ni toca otros procesos, así que no choca con antitrampas.
+- El núcleo flotante es una ventana transparente, siempre encima, que no recibe
+  el foco; aparece mientras NOVA escucha, piensa o habla.
+- Los modelos se guardan en `%LOCALAPPDATA%\NOVA\modelos` (`NOVA_MODELS_DIR` lo
+  cambia). Kokoro se verifica con sha256 y tamaño.
+
 ## Motor de voz
 
 - Escucha en `127.0.0.1` en un puerto libre que elige Rust.
@@ -77,10 +113,16 @@ NOVA tiene tres piezas que corren en el mismo equipo.
 | Voz a texto | faster-whisper `large-v3-turbo` en CUDA | 1,5 GB de VRAM |
 | Texto a voz | Kokoro-82M | CPU o poca VRAM |
 | Detección de voz | Silero VAD | CPU |
-| Palabra de activación | Vosk en modo gramática, `vosk-model-small-es-0.42` | 39 MB, CPU |
+| Palabra de activación | faster-whisper `base` | 150 MB, CPU |
 
 Con 12 GB de VRAM quedan unos 4 GB libres. El modo juego descarga el modelo de
 lenguaje y el de voz a texto.
+
+## Licencias de terceros
+
+Kokoro usa `phonemizer` y `espeak-ng`, que tienen licencia GPL-3. Para usar NOVA
+en tu equipo no cambia nada; si algún día se distribuye un instalador, el motor de
+voz tiene que respetar esa licencia (o cambiar de fonemizador).
 
 ## Datos
 

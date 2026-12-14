@@ -5,16 +5,20 @@ organiza la agenda y los recordatorios, y controla el equipo con herramientas
 validadas. Todo corre en el propio PC: el modelo de lenguaje, el reconocimiento
 de voz y la síntesis de voz son locales y gratuitos.
 
-> Estado: **fase 2 de 6** (chat con el modelo local y primeras herramientas). Ver [ROADMAP](docs/ROADMAP.md).
+> Estado: **fase 3 de 6** (voz). Ver [ROADMAP](docs/ROADMAP.md).
 
 ## Qué hace hoy
 
 - Abre una ventana oscura con el núcleo animado de NOVA y vive en la bandeja.
 - Conversa por texto con un modelo local (Qwen 3.5 en Ollama), con respuestas en
   vivo e historial de conversaciones.
+- Escucha «Hey Nova» u «Oye Nova» (o un atajo de teclado), entiende la orden con
+  Whisper y responde hablando con Kokoro. Un núcleo flotante muestra si escucha,
+  piensa o habla.
 - Usa herramientas validadas: hora y fecha, estado del equipo, buscar y abrir
-  archivos en tus carpetas permitidas, abrir apps y páginas, buscar en Google y
-  cerrar apps (esto último solo con tu permiso).
+  archivos en tus carpetas permitidas, abrir apps y páginas, buscar en Google,
+  volumen y cerrar apps (esto último solo con tu permiso). Solo actúa cuando se
+  lo pides.
 - Lee el hardware y recomienda qué modelos usar sin saturar la GPU.
 - Arranca y supervisa el motor local de voz (un servicio Python que solo escucha
   en `127.0.0.1` y exige un token por sesión).
@@ -30,7 +34,7 @@ de voz y la síntesis de voz son locales y gratuitos.
 | App de escritorio | Tauri 2 (Rust) |
 | Interfaz | React 19, TypeScript, Tailwind CSS 4, Motion |
 | Núcleo | Crate `nova-core`: configuración, SQLite, diagnóstico, motor, chat y herramientas |
-| Motor de voz | Python 3.11 a 3.13, FastAPI (fases 3 en adelante: faster-whisper, Kokoro, Silero VAD) |
+| Motor de voz | Python 3.11 a 3.13, FastAPI, faster-whisper, Kokoro, Silero VAD |
 | Modelo de lenguaje | Ollama con Qwen 3.5, siempre en tu equipo |
 
 Detalles en [ARCHITECTURE](docs/ARCHITECTURE.md).
@@ -55,4 +59,5 @@ Detalles en [ARCHITECTURE](docs/ARCHITECTURE.md).
 
 ## Licencia
 
-Por definir.
+Por definir. Ojo: Kokoro depende de `espeak-ng` (GPL-3); ver
+[ARCHITECTURE](docs/ARCHITECTURE.md#licencias-de-terceros).

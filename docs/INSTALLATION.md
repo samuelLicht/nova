@@ -36,11 +36,12 @@ Por ahora NOVA se ejecuta desde el código. El instalador llega en la fase 6.
    pnpm install
    ```
 
-4. Prepara el entorno de Python del motor. Con uv:
+4. Prepara el entorno de Python del motor. Con uv (`--extra cuda` agrega las
+   bibliotecas de CUDA para que Whisper use tu GPU NVIDIA):
 
    ```powershell
    cd services\voice
-   uv sync
+   uv sync --extra cuda
    cd ..\..
    ```
 
@@ -49,7 +50,7 @@ Por ahora NOVA se ejecuta desde el código. El instalador llega en la fase 6.
    ```powershell
    cd services\voice
    py -3.13 -m venv .venv
-   .venv\Scripts\python -m pip install -e . --group dev
+   .venv\Scripts\python -m pip install -e ".[cuda]" --group dev
    cd ..\..
    ```
 
@@ -80,6 +81,15 @@ ollama run qwen3.5:9b "hola, responde en una frase"
 
 Ollama queda en la bandeja y arranca con Windows. Si eliges otro modelo en
 Configuración → Modelo de IA, descárgalo antes con `ollama pull`.
+
+## Modelos de voz
+
+La primera vez, abre Configuración → Voz y pulsa «Descargar modelos». Son unos
+2,1 GB (Whisper `large-v3-turbo`, Whisper `base` y Kokoro) y se bajan una sola vez
+a `%LOCALAPPDATA%\NOVA\modelos`. Después NOVA funciona sin internet.
+
+Si Configuración → Voz dice que Whisper usa el procesador, falta CUDA: repite el
+paso 4 con `--extra cuda`.
 
 ## Dónde quedan los datos
 

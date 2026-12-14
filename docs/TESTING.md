@@ -4,9 +4,9 @@
 
 | Parte | Comando | Qué cubre |
 | --- | --- | --- |
-| Rust | `cargo test --workspace` | Configuración (carga, guardado, validación, carpetas permitidas), base de datos (migraciones, historial, conversaciones), diagnóstico (lectura de `nvidia-smi`, recomendaciones), motor (token, puertos, búsqueda de Python), lectura del streaming de Ollama, herramientas (validación, carpetas permitidas, procesos protegidos), turnos de chat con un modelo falso (rondas de herramientas, confirmación, límite de rondas, errores) y la espera de confirmaciones |
-| Python | `uv run pytest` en `services/voice` | Token obligatorio, rechazo de navegadores y hosts ajenos, WebSocket, arranque y cierre del proceso |
-| Interfaz | `pnpm test` | Contraste y paleta del acento, saludos y fechas en la zona horaria, markdown de las respuestas, armado de la conversación a partir de eventos y de lo guardado |
+| Rust | `cargo test --workspace` | Configuración (carga, guardado, validación, carpetas permitidas), base de datos (migraciones, historial, conversaciones), diagnóstico (lectura de `nvidia-smi`, recomendaciones), motor (token, puertos, búsqueda de Python), lectura del streaming de Ollama, herramientas (validación, carpetas permitidas, procesos protegidos), turnos de chat con un modelo falso (rondas de herramientas, confirmación, acciones que nadie pidió, límite de rondas, errores), la espera de confirmaciones, el canal con el motor de voz contra un servidor falso, el volumen y el atajo |
+| Python | `uv run pytest` en `services/voice` | Token obligatorio, rechazo de navegadores y hosts ajenos, WebSocket por uvicorn real, frase de activación con variantes, cortes de voz, texto para hablar, descarga de modelos, ciclo completo de escucha y habla con componentes falsos, audio de prueba |
+| Interfaz | `pnpm test` | Contraste y paleta del acento, saludos y fechas en la zona horaria, markdown de las respuestas, armado de la conversación a partir de eventos y de lo guardado, estados del núcleo |
 
 La CI corre todo en cada push a `main` y además compila la app en Windows.
 
@@ -51,3 +51,32 @@ Antes: instala Ollama y el modelo (ver INSTALLATION.md).
 9. Historial muestra cada herramienta con su estado.
 10. Mientras el modelo responde, el Administrador de tareas muestra unos 6-7 GB
     de VRAM en uso; a los 5 minutos sin usarlo, Ollama lo descarga.
+11. Pregunta «¿cuál es la clave para aprender inglés?»: responde con texto y no
+    abre el navegador ni ninguna app.
+
+### Voz (fase 3)
+
+Antes: descarga los modelos en Configuración → Voz y ponte los audífonos.
+
+1. Configuración → Voz dice «Modelos de voz listos» y «Whisper usa la GPU».
+2. Pulsa ▶ junto a Dora, Alex y Santa: suena cada voz. Elige una y guarda.
+3. Di «Oye Nova, ¿qué hora es?» de un tirón: suena el aviso, aparece el núcleo
+   flotante abajo a la derecha, la pregunta sale en el chat y NOVA responde
+   hablando en una o dos frases.
+4. Di «Hey Nova», espera el aviso y luego «abre la calculadora».
+5. Habla de otra cosa sin decir la frase («el proyecto Nova va bien»): NOVA no
+   reacciona.
+6. Pulsa Ctrl+Shift+Space con NOVA minimizada y di «sube el volumen»: sube 10.
+   «Pon el volumen en 30» lo deja en 30.
+7. Mientras NOVA habla, pulsa el atajo: se calla.
+8. «Oye Nova, cierra el bloc de notas»: NOVA dice que lo confirmes en la pantalla
+   y abre el chat con la tarjeta de permiso.
+9. En el chat, «Leer en voz alta» bajo una respuesta la lee.
+10. Apaga la escucha pasiva y guarda: NOVA ya no responde a la frase, pero el
+    atajo sigue funcionando.
+11. Con Ollama, Whisper y Kokoro cargados, el Administrador de tareas muestra unos
+    8-9 GB de VRAM en uso.
+
+Sin micrófono (en CI o en un equipo sin audio) se puede probar con archivos:
+`NOVA_FAKE_MIC=orden.wav` usa un WAV de 16 bits como micrófono y
+`NOVA_FAKE_SPEAKER=salida.wav` guarda ahí lo que NOVA dice.

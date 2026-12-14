@@ -24,7 +24,11 @@ NOVA tiene acceso a tu equipo, así que la seguridad se diseña desde la base.
   cambio peligroso.
 - Las peligrosas (hoy: cerrar apps) siempre piden confirmación en la interfaz.
   Si no respondes en 2 minutos o detienes la respuesta, no se hacen. Más
-  adelante, aunque la orden venga por voz, la confirmación sigue siendo en pantalla.
+  Aunque la orden venga por voz, la confirmación siempre es en pantalla.
+- Las acciones que cambian algo (abrir, cerrar, volumen, búsquedas web) solo se
+  ejecutan si tu último mensaje las pide con palabras de esa acción, o si es un
+  «sí» corto a algo que NOVA ofreció. Si el modelo las pide sin motivo, no se
+  ejecutan ni se muestran, y el modelo recibe la razón.
 - El modelo nunca ejecuta comandos de consola libres: solo herramientas con
   parámetros validados. Un nombre de herramienta desconocido o un parámetro
   fuera de la lista vuelven al modelo como error.
@@ -60,3 +64,13 @@ SmartScreen mostrará un aviso la primera vez.
 
 Abre un issue en el repositorio o escribe al autor. No publiques tokens ni rutas
 privadas en el reporte.
+
+## Voz
+
+- El audio del micrófono nunca se guarda ni sale del equipo. En escucha pasiva
+  solo se transcriben las frases que la detección de voz marca como habla, y se
+  descartan si no empiezan con la frase de activación.
+- Lo que dices después de la frase queda en el chat y en el historial como
+  «orden», igual que si lo hubieras escrito.
+- Con la escucha pasiva apagada, el micrófono solo se abre con el atajo o el botón.
+- El atajo global no instala ganchos de teclado.
