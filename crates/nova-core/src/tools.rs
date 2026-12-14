@@ -96,6 +96,16 @@ pub trait Host: Send + Sync {
     fn kill_processes(&self, name: &str) -> Result<usize>;
     fn stats_summary(&self) -> String;
     fn now(&self) -> DateTime<FixedOffset>;
+    /// Volumen del altavoz predeterminado.
+    fn volume(&self) -> Result<Volume>;
+    fn set_volume(&self, level: Option<u8>, muted: Option<bool>) -> Result<()>;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Volume {
+    /// De 0 a 100.
+    pub level: u8,
+    pub muted: bool,
 }
 
 pub struct ToolContext<'a> {
@@ -292,6 +302,34 @@ static TOOLS: &[ToolSpec] = &[
             required: true,
         }],
     },
+    ToolSpec {
+        name: "volumen",
+        label: "Volumen",
+        description: "Consulta o cambia el volumen del altavoz predeterminado de Windows.",
+        risk: Risk::Cambio,
+        params: &[
+            Param {
+                name: "accion",
+                description: "Qué hacer con el volumen.",
+                kind: ParamKind::OneOf(&[
+                    "consultar",
+                    "subir",
+                    "bajar",
+                    "fijar",
+                    "silenciar",
+                    "activar_sonido",
+                ]),
+                required: true,
+            },
+            Param {
+                name: "nivel",
+                description: "Número de 0 a 100. Con 'fijar' es el volumen final; con 'subir' \
+                              o 'bajar' es cuánto cambiarlo (10 si no se dice).",
+                kind: ParamKind::Text,
+                required: false,
+            },
+        ],
+    },
 ];
 
 pub struct Toolbox {
@@ -381,6 +419,7 @@ impl Toolbox {
             "abrir_web" => abrir_web(text("url"), ctx),
             "buscar_web" => buscar_web(text("consulta"), ctx),
             "cerrar_app" => cerrar_app(text("proceso"), ctx),
+            "volumen" => volumen(text("accion"), args.get("nivel"), ctx),
             other => Err(NovaError::Tool(format!("no existe la herramienta {other}"))),
         };
         result.unwrap_or_else(|e| ToolOutcome::fail(e.to_string()))
@@ -643,6 +682,73 @@ fn cerrar_app(proceso: &str, ctx: &ToolContext) -> Result<ToolOutcome> {
     ))
 }
 
+fn volumen(accion: &str, nivel: Option<&Value>, ctx: &ToolContext) -> Result<ToolOutcome> {
+    let amount = match nivel.and_then(Value::as_str) {
+        None => None,
+        Some(raw) => {
+            let digits = raw.trim().trim_end_matches('%').trim();
+            match digits.parse::<f64>() {
+                Ok(n) if (0.0..=100.0).contains(&n) => Some(n.round() as u8),
+                _ => {
+                    return Err(NovaError::Tool(format!(
+                        "el nivel debe ser un número de 0 a 100, no «{raw}»"
+                    )))
+                }
+            }
+        }
+    };
+    let current = ctx.host.volume()?;
+    let describe = |v: Volume| {
+        if v.muted {
+            format!("silenciado (nivel {} %)", v.level)
+        } else {
+            format!("{} %", v.level)
+        }
+    };
+    let (level, muted) = match accion {
+        "consultar" => {
+            let text = describe(current);
+            return Ok(ToolOutcome::ok(
+                format!("El volumen está en {text}"),
+                format!("Volumen actual: {text}."),
+            ));
+        }
+        "subir" => (
+            Some(current.level.saturating_add(amount.unwrap_or(10)).min(100)),
+            Some(false),
+        ),
+        "bajar" => (
+            Some(current.level.saturating_sub(amount.unwrap_or(10))),
+            None,
+        ),
+        "fijar" => {
+            let Some(level) = amount else {
+                return Err(NovaError::Tool(
+                    "falta el nivel para fijar el volumen".into(),
+                ));
+            };
+            (Some(level), Some(false))
+        }
+        "silenciar" => (None, Some(true)),
+        "activar_sonido" => (None, Some(false)),
+        other => {
+            return Err(NovaError::Tool(format!(
+                "acción de volumen desconocida: {other}"
+            )))
+        }
+    };
+    ctx.host.set_volume(level, muted)?;
+    let after = Volume {
+        level: level.unwrap_or(current.level),
+        muted: muted.unwrap_or(current.muted),
+    };
+    let text = describe(after);
+    Ok(ToolOutcome::ok(
+        format!("Volumen en {text}"),
+        format!("Listo. El volumen quedó en {text}."),
+    ))
+}
+
 /// El sistema de verdad.
 pub struct SystemHost {
     sys: std::sync::Mutex<sysinfo::System>,
@@ -707,6 +813,14 @@ impl Host for SystemHost {
     fn now(&self) -> DateTime<FixedOffset> {
         chrono::Local::now().fixed_offset()
     }
+
+    fn volume(&self) -> Result<Volume> {
+        crate::volume::get()
+    }
+
+    fn set_volume(&self, level: Option<u8>, muted: Option<bool>) -> Result<()> {
+        crate::volume::set(level, muted)
+    }
 }
 
 /// Abre con el programa predeterminado sin pasar por una consola, así un
@@ -732,6 +846,7 @@ pub mod testing {
         pub opened: Mutex<Vec<OpenTarget>>,
         pub killed: Mutex<Vec<String>>,
         pub running: Vec<&'static str>,
+        pub volume: Mutex<Option<Volume>>,
     }
 
     impl Host for FakeHost {
@@ -751,6 +866,25 @@ pub mod testing {
 
         fn now(&self) -> DateTime<FixedOffset> {
             DateTime::parse_from_rfc3339("2026-12-14T15:05:00-05:00").unwrap()
+        }
+
+        fn volume(&self) -> Result<Volume> {
+            Ok(self.volume.lock().unwrap().unwrap_or(Volume {
+                level: 50,
+                muted: false,
+            }))
+        }
+
+        fn set_volume(&self, level: Option<u8>, muted: Option<bool>) -> Result<()> {
+            let mut current = self.volume()?;
+            if let Some(level) = level {
+                current.level = level;
+            }
+            if let Some(muted) = muted {
+                current.muted = muted;
+            }
+            *self.volume.lock().unwrap() = Some(current);
+            Ok(())
         }
     }
 }
@@ -952,5 +1086,67 @@ mod tests {
         assert_eq!(tb.get("cerrar_app").unwrap().risk, Risk::Peligrosa);
         assert_eq!(tb.get("buscar_archivos").unwrap().risk, Risk::Lectura);
         assert_eq!(tb.get("abrir_app").unwrap().risk, Risk::Cambio);
+    }
+
+    #[test]
+    fn volume_changes_stay_between_0_and_100() {
+        let host = FakeHost::default();
+        let level = |h: &FakeHost| h.volume().unwrap().level;
+        assert!(run("volumen", json!({"accion": "subir"}), &host, &[]).ok);
+        assert_eq!(level(&host), 60);
+        run(
+            "volumen",
+            json!({"accion": "subir", "nivel": "80"}),
+            &host,
+            &[],
+        );
+        assert_eq!(level(&host), 100);
+        run(
+            "volumen",
+            json!({"accion": "bajar", "nivel": 150}),
+            &host,
+            &[],
+        );
+        assert_eq!(level(&host), 100, "un nivel fuera de rango no cambia nada");
+        let out = run(
+            "volumen",
+            json!({"accion": "fijar", "nivel": "30 %"}),
+            &host,
+            &[],
+        );
+        assert!(out.ok);
+        assert_eq!(out.summary, "Volumen en 30 %");
+        run(
+            "volumen",
+            json!({"accion": "bajar", "nivel": 50}),
+            &host,
+            &[],
+        );
+        assert_eq!(level(&host), 0);
+        assert!(!run("volumen", json!({"accion": "fijar"}), &host, &[]).ok);
+        assert!(
+            !run(
+                "volumen",
+                json!({"accion": "fijar", "nivel": "mucho"}),
+                &host,
+                &[]
+            )
+            .ok
+        );
+    }
+
+    #[test]
+    fn volume_mute_and_query() {
+        let host = FakeHost::default();
+        run("volumen", json!({"accion": "silenciar"}), &host, &[]);
+        assert!(host.volume().unwrap().muted);
+        let out = run("volumen", json!({"accion": "consultar"}), &host, &[]);
+        assert_eq!(out.summary, "El volumen está en silenciado (nivel 50 %)");
+        run("volumen", json!({"accion": "activar sonido"}), &host, &[]);
+        assert!(!host.volume().unwrap().muted);
+        assert_eq!(
+            Toolbox::default().get("volumen").unwrap().risk,
+            Risk::Cambio
+        );
     }
 }

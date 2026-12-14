@@ -69,10 +69,25 @@ pub struct VoiceConfig {
     pub wake_phrases: Vec<String>,
     pub tts_engine: String,
     pub tts_voice: String,
+    /// Velocidad de la voz: 1.0 es normal.
+    pub tts_speed: f32,
     pub input_device: Option<String>,
     pub output_device: Option<String>,
     pub activation_sound: bool,
+    /// Leer en voz alta las respuestas a lo que se dijo por voz.
+    pub speak_replies: bool,
+    /// Atajo global para hablar sin frase de activación.
+    pub hotkey: String,
+    /// Núcleo pequeño sobre las demás ventanas mientras NOVA escucha o habla.
+    pub floating_core: bool,
+    /// Whisper que reconoce la frase de activación (en la CPU).
+    pub wake_model: String,
+    /// Whisper que transcribe las órdenes (en la GPU si se puede).
+    pub stt_model: String,
 }
+
+pub const VOICES: &[&str] = &["ef_dora", "em_alex", "em_santa"];
+pub const WHISPER_MODELS: &[&str] = &["tiny", "base", "small", "large-v3-turbo"];
 
 impl Default for VoiceConfig {
     fn default() -> Self {
@@ -81,9 +96,15 @@ impl Default for VoiceConfig {
             wake_phrases: vec!["hey nova".into(), "oye nova".into()],
             tts_engine: "kokoro".into(),
             tts_voice: "ef_dora".into(),
+            tts_speed: 1.0,
             input_device: None,
             output_device: None,
             activation_sound: true,
+            speak_replies: true,
+            hotkey: "Ctrl+Shift+Space".into(),
+            floating_core: true,
+            wake_model: "base".into(),
+            stt_model: "large-v3-turbo".into(),
         }
     }
 }
@@ -189,6 +210,28 @@ impl Config {
             return Err(NovaError::Config(
                 "debe haber al menos una frase de activación".into(),
             ));
+        }
+        if !VOICES.contains(&self.voice.tts_voice.as_str()) {
+            return Err(NovaError::Config(format!(
+                "la voz «{}» no existe",
+                self.voice.tts_voice
+            )));
+        }
+        if !(0.6..=1.6).contains(&self.voice.tts_speed) {
+            return Err(NovaError::Config(
+                "la velocidad de la voz debe estar entre 0,6 y 1,6".into(),
+            ));
+        }
+        for model in [&self.voice.wake_model, &self.voice.stt_model] {
+            if !WHISPER_MODELS.contains(&model.as_str()) {
+                return Err(NovaError::Config(format!(
+                    "«{model}» no es un modelo de Whisper"
+                )));
+            }
+        }
+        let hotkey = self.voice.hotkey.trim();
+        if hotkey.is_empty() || hotkey.len() > 40 {
+            return Err(NovaError::Config("el atajo de voz no es válido".into()));
         }
         for folder in &self.permissions.allowed_folders {
             if !folder.is_absolute() {
@@ -320,6 +363,19 @@ mod tests {
         let mut config = Config::default();
         config.voice.wake_phrases = vec!["  ".into()];
         assert!(config.validate().is_err());
+
+        let bad_voice: [fn(&mut VoiceConfig); 5] = [
+            |v| v.tts_voice = "af_heart".into(),
+            |v| v.tts_speed = 3.0,
+            |v| v.stt_model = "large-v9".into(),
+            |v| v.wake_model = String::new(),
+            |v| v.hotkey = " ".into(),
+        ];
+        for change in bad_voice {
+            let mut config = Config::default();
+            change(&mut config.voice);
+            assert!(config.validate().is_err());
+        }
     }
 
     #[test]

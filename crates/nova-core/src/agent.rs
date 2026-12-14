@@ -12,11 +12,16 @@ use serde_json::Value;
 use crate::chats::title_from;
 use crate::db::Database;
 use crate::error::{NovaError, Result};
+use crate::intent;
 use crate::llm::{ChatBackend, ChatMessage, ChatRequest};
 use crate::tools::{Risk, ToolContext, ToolOutcome, Toolbox};
 
 /// Texto con el que se guarda una acción que el usuario no permitió.
 pub const DECLINED: &str = "el usuario no permitió esta acción.";
+/// Lo que recibe el modelo cuando llama una acción que nadie pidió.
+pub const BLOCKED: &str = "no ejecuté esta herramienta porque el último mensaje del usuario no \
+pide esa acción. Responde a lo que dijo con texto, sin herramientas. Si crees que la acción le \
+sirve, ofrécela en una frase y espera a que te diga que sí.";
 
 /// Mensajes anteriores que se le pasan al modelo.
 pub const HISTORY_MESSAGES: u32 = 30;
@@ -146,7 +151,7 @@ impl Turn<'_> {
         let mut messages = vec![ChatMessage::system(&self.settings.system_prompt)];
         messages.extend(trim_history(history));
 
-        match self.rounds(id, messages, emit) {
+        match self.rounds(id, text, messages, emit) {
             Ok(()) => Ok(id),
             Err(err) => {
                 emit(ChatEvent::Error {
@@ -161,6 +166,7 @@ impl Turn<'_> {
     fn rounds(
         &self,
         id: i64,
+        user_text: &str,
         mut messages: Vec<ChatMessage>,
         emit: &mut dyn FnMut(ChatEvent),
     ) -> Result<()> {
@@ -221,12 +227,17 @@ impl Turn<'_> {
             for (index, call) in reply.tool_calls.iter().enumerate() {
                 let call_id = format!("{message_id}-{index}");
                 let name = call.function.name.as_str();
-                let outcome = self.run_tool(&call_id, name, &call.function.arguments, emit);
-                emit(ChatEvent::ToolResult {
-                    id: call_id,
-                    ok: outcome.ok,
-                    summary: outcome.summary.clone(),
-                });
+                let outcome = if intent::asks_for(self.toolbox, name, user_text) {
+                    let outcome = self.run_tool(&call_id, name, &call.function.arguments, emit);
+                    emit(ChatEvent::ToolResult {
+                        id: call_id,
+                        ok: outcome.ok,
+                        summary: outcome.summary.clone(),
+                    });
+                    outcome
+                } else {
+                    self.block_tool(name, &call.function.arguments)
+                };
                 let tool_message = ChatMessage::tool(name, &outcome.content);
                 self.db.add_message(id, &tool_message)?;
                 messages.push(tool_message);
@@ -306,6 +317,29 @@ impl Turn<'_> {
             log::warn!("no se pudo registrar la acción {name}: {err}");
         }
         outcome
+    }
+}
+
+impl Turn<'_> {
+    /// El modelo pidió una acción que el usuario no pidió: no se ejecuta ni
+    /// se muestra, y el modelo recibe la razón para responder con texto.
+    fn block_tool(&self, name: &str, args: &Value) -> ToolOutcome {
+        let params = match args {
+            Value::Object(_) => args.clone(),
+            _ => Value::Null,
+        };
+        let summary = "No la ejecuté porque el mensaje no pedía esa acción.";
+        if let Err(err) = self
+            .db
+            .log_action("chat", name, &params, "cancelada", Some(summary))
+        {
+            log::warn!("no se pudo registrar la acción {name}: {err}");
+        }
+        ToolOutcome {
+            ok: false,
+            summary: summary.into(),
+            content: format!("Error: {BLOCKED}"),
+        }
     }
 }
 
@@ -537,6 +571,30 @@ mod tests {
         ]);
         h.run(&backend, true, None, "cierra chrome").0.unwrap();
         assert_eq!(*h.host.killed.lock().unwrap(), vec!["chrome"]);
+    }
+
+    #[test]
+    fn actions_nobody_asked_for_are_blocked() {
+        let h = Harness::new();
+        let backend = Script::new(vec![
+            Ok(call("abrir_app", serde_json::json!({"app": "navegador"}))),
+            Ok(text("La clave es la constancia.")),
+        ]);
+        let (result, events) = h.run(&backend, true, None, "cual es la clave de aprenderlo");
+        assert!(result.is_ok());
+        assert!(h.host.opened.lock().unwrap().is_empty());
+        assert!(!events.iter().any(|e| matches!(
+            e,
+            ChatEvent::ToolStart { .. } | ChatEvent::ToolResult { .. }
+        )));
+        let sent = backend.seen.lock().unwrap();
+        let tool = sent[1].messages.last().unwrap();
+        assert_eq!(tool.content, format!("Error: {BLOCKED}"));
+        assert_eq!(h.db.recent_actions(1).unwrap()[0].status, "cancelada");
+        assert!(matches!(
+            events.last().unwrap(),
+            ChatEvent::Done { content, .. } if content == "La clave es la constancia."
+        ));
     }
 
     #[test]

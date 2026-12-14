@@ -10,8 +10,11 @@ pub mod db;
 pub mod diagnostics;
 pub mod engine;
 pub mod error;
+pub mod intent;
 pub mod llm;
 pub mod persona;
 pub mod tools;
+pub mod voice_link;
+pub mod volume;
 
 pub use error::{NovaError, Result};
