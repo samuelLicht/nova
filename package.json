@@ -1,0 +1,11 @@
+{
+  "name": "nova",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "dev": "pnpm --filter nova-desktop tauri dev",
+    "build": "pnpm --filter nova-desktop tauri build",
+    "check": "pnpm --filter nova-desktop check",
+    "test": "pnpm --filter nova-desktop test"
+  }
+}

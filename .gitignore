@@ -1,0 +1,33 @@
+# Rust
+/target/
+**/target/
+
+# Node
+node_modules/
+apps/desktop/dist/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+
+# Tauri
+apps/desktop/src-tauri/gen/schemas/
+apps/desktop/src-tauri/binaries/
+
+# Sistema y editores
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Datos locales
+*.db
+*.db-wal
+*.db-shm
+.env
