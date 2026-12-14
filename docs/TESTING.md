@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | Rust | `cargo test --workspace` | Configuración (carga, guardado, validación, carpetas permitidas), base de datos (migraciones, historial, conversaciones), diagnóstico (lectura de `nvidia-smi`, recomendaciones), motor (token, puertos, búsqueda de Python), lectura del streaming de Ollama, herramientas (validación, carpetas permitidas, procesos protegidos), turnos de chat con un modelo falso (rondas de herramientas, confirmación, acciones que nadie pidió, límite de rondas, errores), la espera de confirmaciones, el canal con el motor de voz contra un servidor falso, el volumen y el atajo |
 | Python | `uv run pytest` en `services/voice` | Token obligatorio, rechazo de navegadores y hosts ajenos, WebSocket por uvicorn real, frase de activación con variantes, cortes de voz, texto para hablar, descarga de modelos, ciclo completo de escucha y habla con componentes falsos, audio de prueba |
-| Interfaz | `pnpm test` | Contraste y paleta del acento, saludos y fechas en la zona horaria, markdown de las respuestas, armado de la conversación a partir de eventos y de lo guardado, estados del núcleo |
+| Interfaz | `pnpm test` | Contraste y paleta del acento, esfera de partículas (dentro del lienzo y con tope de cantidad), saludos y fechas en la zona horaria, markdown de las respuestas, armado de la conversación a partir de eventos y de lo guardado, estados del núcleo |
 
 La CI corre todo en cada push a `main` y además compila la app en Windows.
 
@@ -14,8 +14,9 @@ La CI corre todo en cada push a `main` y además compila la app en Windows.
 
 Después de `pnpm dev`:
 
-1. La ventana abre en Inicio con el saludo según la hora de Bogotá y el núcleo
-   girando despacio.
+1. La ventana abre en Inicio con el saludo según la hora de Bogotá y el núcleo:
+   una esfera de partículas rojas que gira despacio. Con la ventana minimizada, el
+   Administrador de tareas no muestra uso de GPU de NOVA.
 2. «Motor local» pasa de «Iniciando» a «Activo». «Reiniciar» lo vuelve a levantar.
 3. «Tu equipo» muestra el Ryzen 5 7600X, la RTX 4070 SUPER con 12 GB y unos 32 GB
    de RAM. «Lo que voy a usar» recomienda `qwen3.5:9b`.

@@ -100,6 +100,11 @@ micrófono ─► Silero VAD ─► frase completa
   chat: la confirmación siempre es en pantalla.
 - El atajo global usa `RegisterHotKey` de Windows (plugin de Tauri): no lee el
   teclado ni toca otros procesos, así que no choca con antitrampas.
+- El núcleo es una esfera de hasta 4.500 partículas. La posición de cada una se
+  calcula en `lib/particles.ts` (funciones puras, con pruebas) y se dibuja con
+  WebGL en puntos con mezcla aditiva, o con canvas 2D si no hay WebGL. Corre a 30
+  cuadros por segundo como mucho (15 en reposo), se detiene si la ventana está
+  oculta o el núcleo no se ve, y queda quieto con «reducir movimiento».
 - El núcleo flotante es una ventana transparente, siempre encima, que no recibe
   el foco; aparece mientras NOVA escucha, piensa o habla.
 - Los modelos se guardan en `%LOCALAPPDATA%\NOVA\modelos` (`NOVA_MODELS_DIR` lo

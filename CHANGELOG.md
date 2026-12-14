@@ -52,6 +52,11 @@ proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
 ### Cambiado
 
+- El núcleo ahora es una esfera de partículas brillantes en el color de acento,
+  en la app y en el núcleo flotante. Late al hablar, gira más rápido al pensar y se
+  tiñe de ámbar si necesita confirmación o algo falla. Usa WebGL (canvas 2D si no
+  hay), como mucho 30 cuadros por segundo (15 en reposo) y se detiene cuando no se ve.
+
 - El historial muestra los nombres de las herramientas y sus parámetros.
 - NOVA solo ejecuta acciones que cambian algo (abrir, cerrar, volumen, búsquedas
   web) si tu último mensaje las pide. Antes podía abrir el navegador ante una
