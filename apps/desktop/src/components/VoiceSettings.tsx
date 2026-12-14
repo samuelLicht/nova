@@ -134,7 +134,7 @@ export function VoiceSettings({ draft, update }: { draft: Config; update: (fn: (
             onChange={(e) => update((c) => (c.voice.input_device = e.target.value || null))}
           >
             <option value="">Predeterminado de Windows</option>
-            {devices?.inputs.map((d) => (
+            {withSaved(devices?.inputs, v.input_device).map((d) => (
               <option key={d} value={d}>
                 {d}
               </option>
@@ -149,7 +149,7 @@ export function VoiceSettings({ draft, update }: { draft: Config; update: (fn: (
             onChange={(e) => update((c) => (c.voice.output_device = e.target.value || null))}
           >
             <option value="">Predeterminada de Windows</option>
-            {devices?.outputs.map((d) => (
+            {withSaved(devices?.outputs, v.output_device).map((d) => (
               <option key={d} value={d}>
                 {d}
               </option>
@@ -233,4 +233,10 @@ export function VoiceSettings({ draft, update }: { draft: Config; update: (fn: (
       </div>
     </>
   );
+}
+
+/** Deja visible el aparato guardado aunque ya no aparezca en la lista (desconectado o renombrado). */
+function withSaved(list: string[] | undefined, saved: string | null | undefined): string[] {
+  const names = list ?? [];
+  return saved && !names.includes(saved) ? [...names, saved] : names;
 }

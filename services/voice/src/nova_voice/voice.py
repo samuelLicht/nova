@@ -387,6 +387,9 @@ class VoiceEngine:
             mic = self.c.microphone(self.settings.input_device)
             mic.start()
             self._mic = mic
+            note = getattr(mic, "note", None)
+            if note:
+                self.emit({"type": "voice_error", "kind": "microfono", "message": note})
         except Exception as exc:  # noqa: BLE001
             log.exception("no pude abrir la escucha")
             self.loading = False
