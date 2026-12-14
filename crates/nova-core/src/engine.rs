@@ -53,6 +53,8 @@ pub struct Engine {
     stdin: Option<ChildStdin>,
     port: u16,
     token: String,
+    log_path: PathBuf,
+    log_start: u64,
 }
 
 impl Engine {
@@ -67,10 +69,12 @@ impl Engine {
         let token = generate_token()?;
         let logs = launch.data_dir.join("logs");
         fs::create_dir_all(&logs)?;
+        let log_path = logs.join("engine.log");
+        let log_start = fs::metadata(&log_path).map(|m| m.len()).unwrap_or(0);
         let log = OpenOptions::new()
             .create(true)
             .append(true)
-            .open(logs.join("engine.log"))?;
+            .open(&log_path)?;
 
         let mut cmd = Command::new(&launch.python);
         cmd.args(["-m", "nova_voice"])
@@ -93,6 +97,8 @@ impl Engine {
             stdin,
             port,
             token,
+            log_path,
+            log_start,
         })
     }
 
@@ -113,9 +119,13 @@ impl Engine {
         let deadline = Instant::now() + timeout;
         loop {
             if let Some(status) = self.child.try_wait()? {
-                return Err(NovaError::Engine(format!(
-                    "el motor se cerró al arrancar ({status}); revisa logs/engine.log"
-                )));
+                let tail = fs::read(&self.log_path)
+                    .map(|bytes| {
+                        let start = (self.log_start as usize).min(bytes.len());
+                        String::from_utf8_lossy(&bytes[start..]).into_owned()
+                    })
+                    .unwrap_or_default();
+                return Err(NovaError::Engine(crash_message(&status.to_string(), &tail)));
             }
             if let Ok(health) = health(self.port, &self.token) {
                 return Ok(health);
@@ -259,5 +269,45 @@ mod tests {
     fn health_fails_when_nothing_listens() {
         let port = free_port().unwrap();
         assert!(health(port, "x").is_err());
+    }
+}
+
+/// Explica por qué el motor se cerró al arrancar a partir de lo que escribió en el registro.
+fn crash_message(status: &str, output: &str) -> String {
+    let missing = output.lines().rev().find_map(|line| {
+        let rest = line.split("No module named ").nth(1)?;
+        let name = rest.trim().trim_matches(['\'', '"']);
+        Some(name.split('.').next().unwrap_or(name).to_string())
+    });
+    if let Some(module) = missing {
+        return format!(
+            "al motor le falta la biblioteca «{module}». Instala las dependencias del motor \
+             (en services\\voice: .venv\\Scripts\\python -m pip install -e \".[cuda]\") \
+             y vuelve a abrir NOVA"
+        );
+    }
+    match output.lines().rev().map(str::trim).find(|l| !l.is_empty()) {
+        Some(last) => format!("el motor se cerró al arrancar ({status}): {last}"),
+        None => format!("el motor se cerró al arrancar ({status}); revisa logs/engine.log"),
+    }
+}
+
+#[cfg(test)]
+mod crash_tests {
+    use super::crash_message;
+
+    #[test]
+    fn a_missing_module_says_what_to_install() {
+        let out = "Traceback (most recent call last):\n  File \"x\"\nModuleNotFoundError: No module named 'faster_whisper.audio'\n";
+        let msg = crash_message("exit code: 1", out);
+        assert!(msg.contains("«faster_whisper»"), "{msg}");
+        assert!(msg.contains("pip install"), "{msg}");
+    }
+
+    #[test]
+    fn other_crashes_show_the_last_line() {
+        let msg = crash_message("exit code: 1", "algo\nOSError: puerto ocupado\n\n");
+        assert!(msg.ends_with("OSError: puerto ocupado"), "{msg}");
+        assert!(crash_message("exit code: 1", "").contains("logs/engine.log"));
     }
 }
