@@ -1,6 +1,8 @@
+import threading
 import time
 from pathlib import Path
 
+import numpy as np
 import pytest
 from fakes import FakeComponents, Recorder, silence, utterance
 
@@ -174,4 +176,47 @@ def test_switching_voice_engine_rebuilds_the_speaker(tmp_path: Path) -> None:
     assert comps.engine == "kokoro"
     voice.configure({"engine": "piper"})
     assert voice.settings.engine == "kokoro"
+    voice.shutdown()
+
+
+class SlowNatural:
+    """Una voz natural que tarda en cargar, como Chatterbox la primera vez."""
+
+    def __init__(self) -> None:
+        self.state = "cargando"
+        self.release = threading.Event()
+
+    def warm(self, voice: str) -> None:
+        self.release.wait(2)
+        self.state = "lista"
+
+    def take_notices(self) -> list[str]:
+        return []
+
+    def synthesize(self, text: str, voice: str, speed: float = 1.0) -> np.ndarray:
+        return np.zeros(2400, dtype=np.float32)
+
+
+def test_the_engine_keeps_answering_while_the_natural_voice_loads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("nova_voice.voice.natural_installed", lambda: True)
+    comps = FakeComponents(tmp_path)
+    natural = SlowNatural()
+    comps.tts = natural
+    voice, events = engine(comps)
+    voice.configure({"passive": False, "engine": "chatterbox"})
+    deadline = time.time() + 2
+    while not events.of("natural") and time.time() < deadline:
+        time.sleep(0.01)
+    assert events.of("natural")[-1]["state"] == "cargando"
+    started = time.time()
+    assert voice.models_status()["natural_state"] == "cargando"
+    voice.preview("em_alex")
+    assert time.time() - started < 0.5  # no espera a que cargue
+    natural.release.set()
+    deadline = time.time() + 2
+    while events.of("natural")[-1]["state"] != "lista" and time.time() < deadline:
+        time.sleep(0.01)
+    assert events.of("natural")[-1]["state"] == "lista"
     voice.shutdown()

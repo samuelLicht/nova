@@ -93,6 +93,11 @@ micrófono ─► Silero VAD ─► frase completa
   Si Chatterbox no está instalado, no hay CUDA o la GPU se queda sin memoria, el
   motor avisa una vez y responde con Kokoro. Al pasar a «Ligera», Chatterbox suelta
   la VRAM.
+- Chatterbox corre en un proceso aparte (`natural_worker.py`), y el motor le pide
+  las frases por una tubería. Cargar PyTorch congela por varios segundos al proceso
+  que lo carga, porque Windows carga las librerías de la GPU sin soltar el intérprete.
+  Así el motor sigue respondiendo a NOVA mientras tanto, y mientras carga las frases
+  salen con Kokoro. Cerrar ese proceso libera toda su VRAM.
 - Chatterbox carga sus pesos desde la carpeta de modelos, fijados a una revisión
   de Hugging Face y verificados por tamaño. El diccionario chino que su tokenizador
   pide a internet se omite, porque NOVA solo habla español: así la carga no usa la red.

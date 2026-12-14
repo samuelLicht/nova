@@ -102,6 +102,11 @@ export const useVoice = create<VoiceStore>((set, get) => ({
         set({ models, download: null });
         break;
       }
+      case "natural": {
+        const models = get().models;
+        if (models) set({ models: { ...models, natural_state: event.state } });
+        break;
+      }
       case "voice_error":
         set({
           error: { kind: event.kind, message: event.message, at: Date.now() },

@@ -66,5 +66,8 @@ proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
 ### Corregido
 
+- El motor de voz dejaba de responder mientras cargaba la voz natural: ahora
+  Chatterbox carga en un proceso aparte y, mientras tanto, NOVA habla con Kokoro.
+  Configuración → Voz muestra si la voz natural está cargando o lista.
 - En Windows, un puerto cerrado de Ollama se reporta como «Ollama no está abierto».
 - El motor de voz incluye `websockets`; sin esa biblioteca el canal con la app no abría.

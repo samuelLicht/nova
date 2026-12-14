@@ -141,6 +141,8 @@ export interface VoiceSnapshot {
   device: string;
 }
 
+export type NaturalState = "cargando" | "lista" | "apagada";
+
 export interface VoiceModels {
   dir: string;
   kokoro: boolean;
@@ -149,6 +151,8 @@ export interface VoiceModels {
   natural: boolean;
   /** Chatterbox y PyTorch están instalados en el motor. */
   natural_installed: boolean;
+  /** Cómo va la voz natural en el motor; `apagada` si se usa la ligera. */
+  natural_state: NaturalState;
   ready: boolean;
   missing_mb: number;
 }
@@ -168,6 +172,7 @@ export type VoiceEvent =
   | { type: "speak_done"; id: string; ok: boolean; interrupted: boolean }
   | { type: "download"; file: string; done: number; total: number }
   | ({ type: "models" } & VoiceModels)
+  | { type: "natural"; state: NaturalState }
   | { type: "voice_error"; kind: string; message: string };
 
 /** Mensaje que llegó por voz y empieza un turno de chat. */

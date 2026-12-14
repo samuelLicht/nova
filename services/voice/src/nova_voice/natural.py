@@ -4,15 +4,15 @@ Chatterbox entona como una persona, pero necesita la GPU y unos 3 GB de memoria 
 video. Para no copiar la voz de nadie real, toma el timbre de una frase dicha por
 Kokoro con la voz elegida (Dora, Alex o Santa).
 
-Si algo falla (no hay CUDA, faltan los modelos o la GPU se queda sin memoria),
-la frase sale con Kokoro y queda un aviso para la app.
+Chatterbox corre en un proceso aparte (natural_worker.py) para que su carga no
+congele al motor. Mientras carga, y si algo falla (no hay CUDA, faltan los modelos
+o la GPU se queda sin memoria), la frase sale con Kokoro y queda un aviso para la app.
 """
 
 from __future__ import annotations
 
 import importlib.util
 import logging
-import os
 import threading
 import wave
 from pathlib import Path
@@ -28,7 +28,6 @@ TIMBRE_TEXT = (
     "Hola, soy NOVA. Te ayudo con tu agenda, tus recordatorios y lo que necesites "
     "en el computador. ¿Empezamos con lo de hoy?"
 )
-LANGUAGE = "es"
 
 
 class Synth(Protocol):
@@ -41,6 +40,7 @@ def installed() -> bool:
 
 
 def unavailable_reason(files_ready: bool) -> str | None:
+    """Lo que se puede revisar sin cargar PyTorch; lo de CUDA lo revisa el proceso aparte."""
     if not installed():
         return (
             "La voz natural no está instalada; uso la voz ligera. "
@@ -48,13 +48,6 @@ def unavailable_reason(files_ready: bool) -> str | None:
         )
     if not files_ready:
         return "Faltan los modelos de la voz natural; descárgalos en Configuración → Voz."
-    import torch
-
-    if not torch.cuda.is_available():
-        return (
-            "La voz natural necesita la GPU con CUDA y no la encontré; uso la voz ligera. "
-            "Revisa que PyTorch se haya instalado con CUDA."
-        )
     return None
 
 
@@ -119,26 +112,43 @@ def load_chatterbox(model_dir: Path, device: str) -> Any:  # noqa: ANN401
     )
     s3gen.to(device).eval()
 
-    # Sin barras de progreso en el registro del motor.
-    os.environ.setdefault("TQDM_DISABLE", "1")
     _skip_chinese_extras()
     tokenizer = MTLTokenizer(str(model_dir / "grapheme_mtl_merged_expanded_v1.json"))
     conds = Conditionals.load(model_dir / "conds.pt", map_location=where).to(device)
     return ChatterboxMultilingualTTS(t3, s3gen, ve, tokenizer, device, conds=conds)
 
 
+def start_chatterbox(model_dir: Path, device: str) -> Any:  # noqa: ANN401
+    from .natural_worker import ChatterboxProcess
+
+    return ChatterboxProcess(model_dir, device)
+
+
 class NaturalSpeaker:
+    """Habla con Chatterbox; mientras carga, o si falla, habla con Kokoro."""
+
     def __init__(self, model_dir: Path, fallback: Synth, files_ready: bool) -> None:
         self.model_dir = model_dir
         self.fallback = fallback
         self.files_ready = files_ready
-        self.loader = load_chatterbox
+        self.loader = start_chatterbox
         self.check = unavailable_reason
         self.model: Any = None
-        self.timbres: dict[str, Any] = {}
+        self.timbres: set[str] = set()
         self.disabled: str | None = None
         self.notices: list[str] = []
+        self.loading = threading.Event()
         self._lock = threading.Lock()
+        self._load_lock = threading.Lock()
+
+    @property
+    def state(self) -> str:
+        """`cargando`, `lista` o `apagada` (si cayó a la voz ligera)."""
+        if self.disabled:
+            return "apagada"
+        if self.model is not None and not self.loading.is_set():
+            return "lista"
+        return "cargando"
 
     def take_notices(self) -> list[str]:
         with self._lock:
@@ -152,56 +162,66 @@ class NaturalSpeaker:
                 self.notices.append(reason)
 
     def load(self) -> None:
-        if self.model is not None or self.disabled:
-            return
-        reason = self.check(self.files_ready)
-        if reason:
-            self._give_up(reason)
-            return
-        self.model = self.loader(self.model_dir, "cuda")
+        with self._load_lock:
+            if self.model is not None or self.disabled:
+                return
+            reason = self.check(self.files_ready)
+            if reason:
+                self._give_up(reason)
+                return
+            try:
+                self.model = self.loader(self.model_dir, "cuda")
+            except Exception as exc:  # noqa: BLE001
+                log.warning("la voz natural no cargó: %s", exc)
+                message = str(exc)
+                if "voz ligera" not in message:
+                    message = f"La voz natural no cargó ({message}); uso la voz ligera."
+                self._give_up(message)
 
-    def _timbre(self, voice: str) -> Any:  # noqa: ANN401
+    def _timbre(self, voice: str) -> None:
         if voice not in self.timbres:
             path = self.model_dir / f"timbre-{voice}.wav"
             if not path.is_file():
                 _write_wav(path, self.fallback.synthesize(TIMBRE_TEXT, voice, 1.0), SAMPLE_RATE)
-            self.model.prepare_conditionals(str(path))
-            self.timbres[voice] = self.model.conds
-        return self.timbres[voice]
+            self.model.prepare(voice, path)
+            self.timbres.add(voice)
 
     def close(self) -> None:
-        """Suelta la memoria de la GPU (al cambiar a la voz ligera, por ejemplo)."""
-        self.model = None
+        """Cierra el proceso de la voz natural, y con él su memoria de la GPU."""
+        model, self.model = self.model, None
         self.timbres.clear()
-        if importlib.util.find_spec("torch") is not None:
-            import torch
-
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
+        close = getattr(model, "close", None)
+        if close:
+            close()
 
     def warm(self, voice: str) -> None:
-        """Carga el modelo y el timbre antes de la primera frase."""
+        """Carga el modelo y el timbre antes de la primera frase. Mientras tanto habla Kokoro."""
+        self.loading.set()
         try:
             self.load()
             if not self.disabled:
                 self._timbre(voice)
         except Exception as exc:  # noqa: BLE001
             log.exception("no pude preparar la voz natural")
-            self.model = None
+            self.close()
             self._give_up(f"La voz natural no cargó ({exc}); uso la voz ligera.")
+        finally:
+            self.loading.clear()
 
     def synthesize(self, text: str, voice: str, speed: float = 1.0) -> np.ndarray:
+        if self.loading.is_set():
+            # Todavía carga: mejor responder ya con la voz ligera que dejar a Sam esperando.
+            return self.fallback.synthesize(text, voice, speed)
         try:
             self.load()
             if self.disabled:
                 return self.fallback.synthesize(text, voice, speed)
-            self.model.conds = self._timbre(voice)
-            wav = self.model.generate(text, language_id=LANGUAGE)
-            samples = wav.squeeze(0).detach().cpu().numpy().astype(np.float32)
-            if self.model.sr != SAMPLE_RATE:
+            self._timbre(voice)
+            samples, rate = self.model.generate(text, voice)
+            if rate != SAMPLE_RATE:
                 from .audio import resample
 
-                samples = resample(samples, self.model.sr, SAMPLE_RATE)
+                samples = resample(samples, rate, SAMPLE_RATE)
             return samples
         except Exception as exc:  # noqa: BLE001
             log.exception("la voz natural falló; sigo con Kokoro")

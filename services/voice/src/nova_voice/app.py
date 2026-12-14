@@ -75,7 +75,12 @@ def create_app(token: str, components: Components | None = None) -> FastAPI:
 
         async def sender() -> None:
             while True:
-                await socket.send_json(await queue.get())
+                event = await queue.get()
+                try:
+                    await socket.send_json(event)
+                except (TypeError, ValueError):
+                    # Un evento que no se puede enviar no debe dejar a NOVA sin respuestas.
+                    log.exception("no pude enviar %s", event.get("type"))
 
         sending = asyncio.create_task(sender())
         try:
@@ -84,6 +89,10 @@ def create_app(token: str, components: Components | None = None) -> FastAPI:
                 reply = await asyncio.to_thread(handle, app, message)
                 queue.put_nowait(reply)
         except WebSocketDisconnect:
+            return
+        except RuntimeError:
+            # NOVA cerró el canal mientras le enviábamos algo: es una desconexión normal.
+            log.info("NOVA cerró el canal")
             return
         finally:
             if app.state.sink is not None and app.state.sink[1] is queue:

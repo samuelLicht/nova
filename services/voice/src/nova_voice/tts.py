@@ -8,6 +8,7 @@ la siguiente.
 from __future__ import annotations
 
 import re
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -64,12 +65,14 @@ class Speaker:
         self.model_path = model_path
         self.voices_path = voices_path
         self.kokoro = None
+        self._load_lock = threading.Lock()
 
     def load(self) -> None:
-        if self.kokoro is None:
-            from kokoro_onnx import Kokoro
+        with self._load_lock:
+            if self.kokoro is None:
+                from kokoro_onnx import Kokoro
 
-            self.kokoro = Kokoro(str(self.model_path), str(self.voices_path))
+                self.kokoro = Kokoro(str(self.model_path), str(self.voices_path))
 
     def synthesize(self, text: str, voice: str, speed: float = 1.0) -> np.ndarray:
         if voice not in VOICES:

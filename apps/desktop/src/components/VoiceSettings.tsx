@@ -106,7 +106,18 @@ export function VoiceSettings({ draft, update }: { draft: Config; update: (fn: (
             natural» de docs/INSTALLATION.md.
           </p>
         )}
-        {error?.kind === "voz" && <p className="mt-2 text-xs text-warn">{error.message}</p>}
+        {v.tts_engine === "chatterbox" && models?.natural_state === "cargando" && (
+          <p className="mt-2 text-xs text-fg-3">
+            Cargando la voz natural en la GPU. La primera vez puede tardar uno o dos minutos; mientras tanto NOVA
+            habla con la ligera.
+          </p>
+        )}
+        {v.tts_engine === "chatterbox" && models?.natural_state === "lista" && (
+          <p className="mt-2 text-xs text-fg-3">La voz natural está lista.</p>
+        )}
+        {error?.kind === "voz" && models?.natural_state !== "lista" && (
+          <p className="mt-2 text-xs text-warn">{error.message}</p>
+        )}
       </fieldset>
 
       <fieldset className="mt-5">

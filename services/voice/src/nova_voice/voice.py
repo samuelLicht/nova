@@ -340,7 +340,12 @@ class VoiceEngine:
 
     def models_status(self) -> Event:
         status = self.c.store.status(self._whisper_models(), natural=self._wants_natural())
-        return {"type": "models", **status, "natural_installed": natural_installed()}
+        return {
+            "type": "models",
+            **status,
+            "natural_installed": natural_installed(),
+            "natural_state": self.natural_state(),
+        }
 
     def download_models(self) -> None:
         with self._lock:
@@ -366,7 +371,7 @@ class VoiceEngine:
                 close()
             self._tts = None
         # Prepara la voz en segundo plano para que la primera respuesta no espere la carga.
-        self._synth.submit(self._warm_speaker)
+        threading.Thread(target=self._warm_speaker, daemon=True, name="nova-warm").start()
 
     def _speaker(self) -> TextToSpeech:
         with self._tts_lock:
@@ -376,14 +381,31 @@ class VoiceEngine:
 
     def _warm_speaker(self) -> None:
         try:
-            if self.c.store.has_kokoro():
-                tts = self._speaker()
-                warm = getattr(tts, "warm", None)
-                if warm:
-                    warm(self.settings.voice)
-                self._emit_notices(tts)
+            if not self.c.store.has_kokoro():
+                return
+            tts = self._speaker()
+            natural = hasattr(tts, "state")
+            if natural:
+                self._emit_natural(tts, "cargando")
+            warm = getattr(tts, "warm", None)
+            if warm:
+                warm(self.settings.voice)
+            if tts is not self._tts:
+                return  # cambiaron de voz mientras cargaba
+            self._emit_notices(tts)
+            if natural:
+                self._emit_natural(tts, tts.state)
         except Exception:  # noqa: BLE001
             log.exception("no pude preparar la voz")
+
+    def _emit_natural(self, tts: object, state: str) -> None:
+        if tts is self._tts:
+            self.emit({"type": "natural", "state": state})
+
+    def natural_state(self) -> str:
+        """`cargando`, `lista` o `apagada`; `apagada` también si se usa la voz ligera."""
+        tts = self._tts
+        return getattr(tts, "state", "apagada") if self._wants_natural() else "apagada"
 
     def _emit_notices(self, tts: object) -> None:
         take = getattr(tts, "take_notices", None)

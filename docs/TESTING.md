@@ -78,8 +78,9 @@ Antes: descarga los modelos en Configuración → Voz y ponte los audífonos.
 11. Con Ollama, Whisper y Kokoro cargados, el Administrador de tareas muestra unos
     8-9 GB de VRAM en uso.
 12. Con la voz natural instalada (ver INSTALLATION.md), elige el motor «Natural»,
-    guarda y descarga sus modelos. Pulsa ▶ junto a Alex: tras unos segundos suena la
-    voz natural en español latino. La VRAM sube unos 3 GB.
+    guarda y descarga sus modelos. Mientras dice «Cargando la voz natural», ▶ suena
+    con Kokoro y nada se queda esperando. Cuando dice «La voz natural está lista»,
+    ▶ junto a Alex suena con la voz natural en español latino. La VRAM sube unos 3 GB.
 13. Cambia a «Ligera» y guarda: la siguiente muestra suena con Kokoro al instante y
     la VRAM de Chatterbox se libera.
 

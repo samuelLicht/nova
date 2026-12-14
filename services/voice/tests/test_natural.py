@@ -1,8 +1,10 @@
 import wave
 
 import numpy as np
+import pytest
 
 from nova_voice.natural import SAMPLE_RATE, NaturalSpeaker
+from nova_voice.natural_worker import FAKE_ENV, NO_CUDA, ChatterboxProcess, WorkerError
 
 
 class Kokoro:
@@ -14,41 +16,26 @@ class Kokoro:
         return np.full(SAMPLE_RATE, 0.1, dtype=np.float32)
 
 
-class Tensor:
-    def __init__(self, data):
-        self.data = data
-
-    def squeeze(self, _):
-        return self
-
-    def detach(self):
-        return self
-
-    def cpu(self):
-        return self
-
-    def numpy(self):
-        return self.data
-
-
 class Model:
-    sr = SAMPLE_RATE
+    """Hace de proceso de la voz natural."""
 
     def __init__(self, fail=None):
-        self.conds = "fabrica"
         self.prepared = []
         self.fail = fail
         self.used = []
+        self.closed = False
 
-    def prepare_conditionals(self, path):
-        self.prepared.append(path)
-        self.conds = f"timbre:{path}"
+    def prepare(self, voice, path):
+        self.prepared.append((voice, str(path)))
 
-    def generate(self, text, language_id):
+    def generate(self, text, voice):
         if self.fail:
             raise RuntimeError(self.fail)
-        self.used.append((text, language_id, self.conds))
-        return Tensor(np.full(4800, 0.5, dtype=np.float32))
+        self.used.append((text, voice))
+        return np.full(4800, 0.5, dtype=np.float32), SAMPLE_RATE
+
+    def close(self):
+        self.closed = True
 
 
 def speaker(tmp_path, model=None, reason=None):
@@ -67,7 +54,8 @@ def test_speaks_spanish_with_the_kokoro_timbre_of_the_chosen_voice(tmp_path):
     timbre = tmp_path / "timbre-em_alex.wav"
     with wave.open(str(timbre)) as f:
         assert f.getframerate() == SAMPLE_RATE
-    assert model.used == [("Hola, Sam.", "es", f"timbre:{timbre}")]
+    assert model.prepared == [("em_alex", str(timbre))]
+    assert model.used == [("Hola, Sam.", "em_alex")]
     assert len(kokoro.calls) == 1  # solo para sacar el timbre
     s.synthesize("Otra frase.", "em_alex")
     assert len(model.prepared) == 1  # el timbre se guarda
@@ -98,4 +86,57 @@ def test_warm_loads_before_the_first_answer(tmp_path):
     model = Model()
     s, _ = speaker(tmp_path, model)
     s.warm("em_santa")
-    assert model.prepared == [str(tmp_path / "timbre-em_santa.wav")]
+    assert model.prepared == [("em_santa", str(tmp_path / "timbre-em_santa.wav"))]
+    assert s.state == "lista"
+
+
+def test_speaks_with_kokoro_while_the_natural_voice_loads(tmp_path):
+    s, kokoro = speaker(tmp_path)
+    s.loading.set()
+    s.synthesize("Ya voy.", "em_alex")
+    assert kokoro.calls == [("Ya voy.", "em_alex")]
+    assert s.state == "cargando"
+    assert s.take_notices() == []  # no es un error: solo está cargando
+
+
+def test_says_why_when_the_process_cannot_load(tmp_path):
+    def no_cuda(_dir, _device):
+        raise WorkerError(NO_CUDA)
+
+    s, kokoro = speaker(tmp_path)
+    s.loader = no_cuda
+    s.warm("em_alex")
+    assert s.state == "apagada"
+    assert s.take_notices() == [NO_CUDA]
+    s.synthesize("Hola.", "em_alex")
+    assert kokoro.calls[-1] == ("Hola.", "em_alex")
+
+
+def test_closing_ends_the_process(tmp_path):
+    model = Model()
+    s, _ = speaker(tmp_path, model)
+    s.warm("em_alex")
+    s.close()
+    assert model.closed
+    assert s.model is None
+
+
+def test_the_separate_process_speaks_and_reports_errors(tmp_path, monkeypatch):
+    monkeypatch.setenv(FAKE_ENV, "1")
+    wav = tmp_path / "timbre.wav"
+    wav.write_bytes(b"x")
+    worker = ChatterboxProcess(tmp_path, "cpu")
+    try:
+        worker.prepare("em_alex", wav)
+        samples, rate = worker.generate("hola", "em_alex")
+        assert rate == SAMPLE_RATE
+        assert samples.dtype == np.float32
+        assert len(samples) == 400
+        with pytest.raises(WorkerError, match="out of memory"):
+            worker.generate("falla", "em_alex")
+        # Sigue vivo después de un error.
+        assert len(worker.generate("otra", "em_alex")[0]) == 400
+    finally:
+        worker.close()
+    with pytest.raises(WorkerError):
+        worker.generate("ya cerrado", "em_alex")
