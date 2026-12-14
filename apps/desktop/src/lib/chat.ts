@@ -34,7 +34,11 @@ export const TOOL_LABELS: Record<string, string> = {
   abrir_web: "Abrir página",
   buscar_web: "Buscar en la web",
   cerrar_app: "Cerrar app",
+  volumen: "Volumen",
 };
+
+/** Comienzo del resultado de una acción que NOVA no ejecutó porque nadie la pidió. */
+export const BLOCKED_PREFIX = "Error: no ejecuté esta herramienta porque";
 
 const RISKS: Record<string, Risk> = { cerrar_app: "peligrosa", fecha_hora: "lectura", info_sistema: "lectura", buscar_archivos: "lectura" };
 
@@ -77,7 +81,10 @@ export function fromStored(stored: StoredMessage[]): UiMessage[] {
     } else {
       // Resultado de una herramienta: corresponde a la primera pendiente.
       const chip = pending.shift();
-      if (chip) {
+      if (chip && m.content.startsWith(BLOCKED_PREFIX)) {
+        // Nunca se mostró ni se ejecutó: tampoco aparece al reabrir.
+        for (const msg of out) msg.tools = msg.tools.filter((t) => t !== chip);
+      } else if (chip) {
         const failed = m.content.startsWith("Error:");
         chip.state = failed ? "error" : "ok";
         if (m.content.startsWith("Error: el usuario no permitió")) chip.summary = "No lo permitiste";

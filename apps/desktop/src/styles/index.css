@@ -90,6 +90,76 @@ textarea {
   transform-origin: center;
 }
 
+/* El núcleo cambia de ritmo según lo que hace NOVA */
+@keyframes nova-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.12);
+  }
+}
+
+@keyframes nova-wake {
+  0% {
+    transform: scale(0.82);
+    opacity: 0.4;
+  }
+  60% {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes nova-ring {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.nova-ring {
+  animation: nova-ring 1.2s ease-in-out infinite;
+}
+
+.nova-core--escuchando .nova-breathe {
+  animation-duration: 1.6s;
+}
+
+.nova-core--escuchando .nova-spin {
+  animation-duration: 14s;
+}
+
+.nova-core--activandose {
+  animation: nova-wake 0.6s ease-out;
+}
+
+.nova-core--procesando .nova-spin {
+  animation-duration: 5s;
+}
+
+.nova-core--ejecutando .nova-spin {
+  animation-duration: 2.5s;
+}
+
+.nova-core--hablando .nova-breathe {
+  animation: nova-pulse 0.7s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.nova-core--error .nova-spin,
+.nova-core--confirmando .nova-spin {
+  animation-duration: 120s;
+}
+
 /* Íconos de carga del chat */
 .nova-spin-icon {
   animation: nova-spin 1s linear infinite;

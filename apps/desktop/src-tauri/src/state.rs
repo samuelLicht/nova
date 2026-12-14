@@ -21,6 +21,7 @@ pub struct AppState {
     /// `None` si el sistema no se pudo leer al arrancar.
     pub sys: Mutex<Option<System>>,
     pub chat: crate::chat::ChatRuntime,
+    pub voice: crate::voice::VoiceRuntime,
 }
 
 impl AppState {
@@ -35,6 +36,7 @@ impl AppState {
             hardware: Mutex::new(None),
             sys: Mutex::new(nova_core::diagnostics::new_system().ok()),
             chat: crate::chat::ChatRuntime::default(),
+            voice: crate::voice::VoiceRuntime::default(),
         }
     }
 
@@ -98,7 +100,9 @@ pub fn start_engine(app: AppHandle) {
                     pid: engine.pid(),
                     version: health.version,
                 };
+                let (port, token) = (engine.port(), engine.token().to_string());
                 *state.engine.lock().unwrap() = Some(engine);
+                crate::voice::connect(&app, port, &token);
                 log_engine(&state, "ok", None);
                 set_status(&app, status);
             }

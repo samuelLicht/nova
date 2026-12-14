@@ -2,15 +2,10 @@ import { useEffect, useState } from "react";
 import { Check, FolderPlus, Plus, X } from "lucide-react";
 import { Panel } from "../components/Panel";
 import { Toggle } from "../components/Toggle";
+import { VoiceSettings } from "../components/VoiceSettings";
 import { ACCENT_PRESETS, parseHex } from "../lib/color";
 import type { Config, PerformanceProfile } from "../lib/types";
 import { useApp } from "../store/app";
-
-const VOICES = [
-  { id: "ef_dora", label: "Dora (femenina)" },
-  { id: "em_alex", label: "Alex (masculina)" },
-  { id: "em_santa", label: "Santa (masculina, grave)" },
-];
 
 const PROFILES: { id: PerformanceProfile; label: string; text: string }[] = [
   { id: "bajo", label: "Bajo", text: "Modelos pequeños y casi nada en GPU." },
@@ -184,17 +179,7 @@ export function Settings() {
             </button>
           </div>
         </div>
-        <label className="mt-5 block text-sm">
-          <span className="mb-1.5 block text-fg-2">Voz de NOVA (Kokoro)</span>
-          <select className={inputClass} value={draft.voice.tts_voice} onChange={(e) => update((c) => (c.voice.tts_voice = e.target.value))}>
-            {VOICES.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="mt-3 text-xs text-fg-3">El micrófono y la voz se activan en la fase 3; lo que elijas aquí ya queda guardado.</p>
+        <VoiceSettings draft={draft} update={update} />
       </Panel>
 
       <Panel title="Carpetas permitidas">
@@ -286,7 +271,11 @@ export function Settings() {
       </Panel>
 
       <div className="fixed right-8 bottom-6 flex items-center gap-3">
-        {state.kind === "error" && <span className="max-w-sm text-sm text-warn">{state.message}</span>}
+        {state.kind === "error" && (
+          <span role="alert" className="max-w-sm rounded-lg border border-line bg-surface px-3 py-2 text-sm text-warn shadow-lg shadow-black/40">
+            {state.message}
+          </span>
+        )}
         {state.kind === "saved" && !dirty && (
           <span className="inline-flex items-center gap-1 text-sm text-ok">
             <Check size={15} /> Guardado

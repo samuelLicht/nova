@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyEvent, argsPreview, fromStored, markAnswered, type UiMessage } from "./chat";
+import { BLOCKED_PREFIX, applyEvent, argsPreview, fromStored, markAnswered, type UiMessage } from "./chat";
 import type { ChatEvent, StoredMessage } from "./types";
 
 const at = "2026-12-14T15:00:00.000Z";
@@ -142,5 +142,32 @@ describe("argsPreview", () => {
     expect(argsPreview({ app: "bloc_de_notas" })).toBe("bloc de notas");
     expect(argsPreview(null)).toBe("");
     expect(argsPreview({ consulta: "x".repeat(80) })).toHaveLength(60);
+  });
+});
+
+describe("fromStored con acciones que nadie pidió", () => {
+  it("no muestra la herramienta que NOVA no ejecutó", () => {
+    const out = fromStored([
+      { id: 1, role: "user", content: "cual es la clave de aprenderlo", tool_calls: [], tool_name: null, created_at: at },
+      {
+        id: 2,
+        role: "assistant",
+        content: "",
+        tool_calls: [{ function: { name: "abrir_app", arguments: { app: "navegador" } } }],
+        tool_name: null,
+        created_at: at,
+      },
+      {
+        id: 3,
+        role: "tool",
+        content: `${BLOCKED_PREFIX} el último mensaje del usuario no pide esa acción.`,
+        tool_calls: [],
+        tool_name: "abrir_app",
+        created_at: at,
+      },
+      { id: 4, role: "assistant", content: "La constancia.", tool_calls: [], tool_name: null, created_at: at },
+    ]);
+    expect(out).toHaveLength(2);
+    expect(out[1]).toMatchObject({ text: "La constancia.", tools: [] });
   });
 });

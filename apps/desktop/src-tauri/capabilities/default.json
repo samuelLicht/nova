@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permisos de la ventana principal",
-  "windows": ["main"],
+  "description": "Permisos de la ventana principal y del núcleo flotante",
+  "windows": ["main", "core"],
   "permissions": ["core:default"]
 }

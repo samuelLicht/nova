@@ -10,6 +10,8 @@ import { Performance } from "./pages/Performance";
 import { Settings } from "./pages/Settings";
 import { Upcoming } from "./pages/Upcoming";
 import { useApp, type PageId } from "./store/app";
+import { useChat } from "./store/chat";
+import { useVoice } from "./store/voice";
 
 function Page({ page }: { page: PageId }) {
   switch (page) {
@@ -37,10 +39,18 @@ export default function App() {
 
   useEffect(() => {
     void load();
-    const unlisten = api.onEngineStatus(setEngine);
-    return () => {
-      void unlisten.then((fn) => fn());
-    };
+    // El chat y la voz escuchan desde el arranque: una orden hablada puede
+    // llegar aunque estés en otra sección.
+    void useChat.getState().init();
+    void useVoice.getState().init();
+    const offs = [
+      api.onEngineStatus((status) => {
+        setEngine(status);
+        if (status.state === "activo") void useVoice.getState().init();
+      }),
+      api.onNavigate((page) => useApp.getState().setPage(page as PageId)),
+    ];
+    return () => offs.forEach((off) => void off.then((fn) => fn()));
   }, [load, setEngine]);
 
   const palette = useMemo(() => accentPalette(config?.appearance.accent ?? "#D0213B"), [config?.appearance.accent]);

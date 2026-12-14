@@ -24,6 +24,7 @@ pub fn save_config(
     config: Config,
 ) -> CmdResult<Config> {
     config.validate().map_err(|e| e.to_string())?;
+    crate::hotkey::parse(&config.voice.hotkey)?;
     let previous = state.config.lock().unwrap().clone();
     config.save(&state.data_dir).map_err(|e| e.to_string())?;
 
@@ -40,6 +41,13 @@ pub fn save_config(
     }
 
     *state.config.lock().unwrap() = config.clone();
+    if previous.voice != config.voice {
+        crate::voice::configure(&app);
+        crate::voice::refresh_core(&app);
+        if previous.voice.hotkey != config.voice.hotkey {
+            crate::hotkey::apply(&app)?;
+        }
+    }
     let _ = state
         .db
         .log_action("usuario", "guardar_configuracion", &json!({}), "ok", None);

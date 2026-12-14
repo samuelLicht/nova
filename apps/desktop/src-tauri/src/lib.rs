@@ -1,7 +1,9 @@
 mod chat;
 mod commands;
+mod hotkey;
 mod state;
 mod tray;
+mod voice;
 
 use nova_core::config::Config;
 use nova_core::db::Database;
@@ -33,6 +35,7 @@ pub fn run() {
                 .level(log::LevelFilter::Info)
                 .build(),
         )
+        .plugin(hotkey::plugin())
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
             Some(vec![MINIMIZED_ARG]),
@@ -59,11 +62,17 @@ pub fn run() {
             if !start_minimized {
                 show_main_window(app.handle());
             }
+            if let Err(err) = hotkey::apply(app.handle()) {
+                log::warn!("{err}");
+            }
             state::start_engine(app.handle().clone());
             Ok(())
         })
         // Cerrar la ventana la esconde en la bandeja; NOVA sigue en segundo plano.
         .on_window_event(|window, event| {
+            if window.label() != "main" {
+                return;
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let _ = window.hide();
                 api.prevent_close();
@@ -81,11 +90,21 @@ pub fn run() {
             chat::chat_send,
             chat::chat_cancel,
             chat::chat_running,
+            chat::chat_view,
             chat::chat_confirm,
             chat::list_conversations,
             chat::get_conversation,
             chat::delete_conversation,
             chat::llm_status,
+            voice::voice_state,
+            voice::voice_toggle,
+            voice::voice_stop_speaking,
+            voice::voice_speak,
+            voice::voice_preview,
+            voice::voice_models,
+            voice::voice_download,
+            voice::voice_devices,
+            voice::show_main,
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar NOVA");

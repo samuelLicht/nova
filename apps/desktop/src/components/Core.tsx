@@ -29,6 +29,7 @@ const STAMEN_SHAPES = Array.from({ length: STAMENS }, (_, i) => stamen(i));
 
 export function Core({ size = 240, state = "inactivo" }: { size?: number; state?: CoreState }) {
   const isError = state === "error";
+  const isConfirm = state === "confirmando";
   return (
     <svg
       width={size}
@@ -36,6 +37,7 @@ export function Core({ size = 240, state = "inactivo" }: { size?: number; state?
       viewBox="-110 -110 220 220"
       role="img"
       aria-label={`Núcleo de NOVA: ${state}`}
+      className={`nova-core nova-core--${state}`}
     >
       <defs>
         <radialGradient id="nova-core" r="0.6">
@@ -62,7 +64,9 @@ export function Core({ size = 240, state = "inactivo" }: { size?: number; state?
       </g>
 
       <circle r="34" fill="url(#nova-core)" className="nova-breathe" />
-      {isError && <circle r="34" fill="none" stroke="var(--color-warn)" strokeWidth="2" />}
+      {(isError || isConfirm) && (
+        <circle r="46" fill="none" stroke="var(--color-warn)" strokeWidth="2" className="nova-ring" />
+      )}
     </svg>
   );
 }

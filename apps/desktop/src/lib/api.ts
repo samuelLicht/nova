@@ -6,10 +6,15 @@ import type {
   Config,
   Conversation,
   EngineStatus,
+  ExternalMessage,
   HardwareReport,
   LiveStats,
   LlmStatus,
   StoredMessage,
+  VoiceDevices,
+  VoiceEvent,
+  VoiceModels,
+  VoiceSnapshot,
 } from "./types";
 
 export const api = {
@@ -36,4 +41,21 @@ export const api = {
   onChatEvent: (handler: (event: ChatEvent) => void): Promise<UnlistenFn> =>
     listen<ChatEvent>("chat-event", (event) => handler(event.payload)),
   onChatIdle: (handler: () => void): Promise<UnlistenFn> => listen("chat-idle", () => handler()),
+  onChatExternal: (handler: (message: ExternalMessage) => void): Promise<UnlistenFn> =>
+    listen<ExternalMessage>("chat-external", (event) => handler(event.payload)),
+  chatView: (conversationId: number | null) => invoke<void>("chat_view", { conversationId }),
+
+  voiceState: () => invoke<VoiceSnapshot>("voice_state"),
+  voiceToggle: () => invoke<void>("voice_toggle"),
+  voiceStopSpeaking: () => invoke<void>("voice_stop_speaking"),
+  voiceSpeak: (text: string) => invoke<void>("voice_speak", { text }),
+  voicePreview: (voice: string) => invoke<void>("voice_preview", { voice }),
+  voiceModels: () => invoke<VoiceModels>("voice_models"),
+  voiceDownload: () => invoke<void>("voice_download"),
+  voiceDevices: () => invoke<VoiceDevices>("voice_devices"),
+  showMain: () => invoke<void>("show_main"),
+  onVoiceEvent: (handler: (event: VoiceEvent) => void): Promise<UnlistenFn> =>
+    listen<VoiceEvent>("voice-event", (event) => handler(event.payload)),
+  onNavigate: (handler: (page: string) => void): Promise<UnlistenFn> =>
+    listen<string>("navigate", (event) => handler(event.payload)),
 };

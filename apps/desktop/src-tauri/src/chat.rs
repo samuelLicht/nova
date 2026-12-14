@@ -74,6 +74,32 @@ pub struct ChatRuntime {
     running: Mutex<Option<Arc<AtomicBool>>>,
     confirms: Arc<PendingConfirms>,
     host: Mutex<Option<Arc<SystemHost>>>,
+    /// Conversación abierta en la ventana: ahí siguen las órdenes por voz.
+    view: Mutex<Option<i64>>,
+}
+
+/// De dónde vino el mensaje.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Source {
+    Texto,
+    Voz,
+}
+
+/// Lo que dejó un turno, para decidir qué decir en voz alta.
+#[derive(Debug, Default)]
+pub struct TurnOutcome {
+    pub content: String,
+    pub stopped: bool,
+    pub error: Option<(String, String)>,
+}
+
+/// Mensaje que llegó por fuera de la caja de texto (por ahora, la voz).
+#[derive(Debug, Clone, Serialize)]
+struct ExternalMessage<'a> {
+    text: &'a str,
+    source: Source,
+    conversation_id: Option<i64>,
 }
 
 impl ChatRuntime {
@@ -103,6 +129,18 @@ fn chosen_model(state: &AppState, config: &Config) -> String {
 
 #[tauri::command]
 pub fn chat_send(app: AppHandle, conversation_id: Option<i64>, text: String) -> CmdResult<()> {
+    start_turn(&app, conversation_id, text, Source::Texto, |_, _| {})
+}
+
+/// Empieza un turno en un hilo aparte. `on_event` ve cada evento además de la
+/// ventana; `finish` recibe el resultado cuando termina.
+pub fn start_turn(
+    app: &AppHandle,
+    conversation_id: Option<i64>,
+    text: String,
+    source: Source,
+    finish: impl FnOnce(&AppHandle, TurnOutcome) + Send + 'static,
+) -> CmdResult<()> {
     let state = app.state::<AppState>();
     let cancel = {
         let mut running = state.chat.running.lock().unwrap();
@@ -113,10 +151,30 @@ pub fn chat_send(app: AppHandle, conversation_id: Option<i64>, text: String) -> 
         *running = Some(cancel.clone());
         cancel
     };
+    if source == Source::Voz {
+        let _ = app.emit(
+            "chat-external",
+            ExternalMessage {
+                text: &text,
+                source,
+                conversation_id,
+            },
+        );
+    }
     let handle = app.clone();
     std::thread::spawn(move || {
         let state = handle.state::<AppState>();
-        if let Err(message) = run_turn(&handle, &state, conversation_id, &text, &cancel) {
+        let mut outcome = TurnOutcome::default();
+        if let Err(message) = run_turn(
+            &handle,
+            &state,
+            conversation_id,
+            &text,
+            source,
+            &cancel,
+            &mut outcome,
+        ) {
+            outcome.error = Some(("otro".into(), message.clone()));
             let _ = handle.emit(
                 "chat-event",
                 ChatEvent::Error {
@@ -127,8 +185,18 @@ pub fn chat_send(app: AppHandle, conversation_id: Option<i64>, text: String) -> 
         }
         *state.chat.running.lock().unwrap() = None;
         let _ = handle.emit("chat-idle", ());
+        finish(&handle, outcome);
     });
     Ok(())
+}
+
+/// Conversación donde sigue lo que se diga por voz.
+pub fn view_conversation(state: &AppState) -> Option<i64> {
+    *state.chat.view.lock().unwrap()
+}
+
+pub fn is_running(state: &AppState) -> bool {
+    state.chat.running.lock().unwrap().is_some()
 }
 
 fn run_turn(
@@ -136,7 +204,9 @@ fn run_turn(
     state: &AppState,
     conversation_id: Option<i64>,
     text: &str,
+    source: Source,
     cancel: &AtomicBool,
+    outcome: &mut TurnOutcome,
 ) -> CmdResult<()> {
     let config = state.config.lock().unwrap().clone();
     let model = chosen_model(state, &config);
@@ -159,12 +229,31 @@ fn run_turn(
             think: config.ai.think,
             keep_alive_secs: config.ai.keep_alive_secs,
             context_tokens: config.ai.context_tokens,
-            system_prompt: system_prompt(&config.user, now, &folders),
+            system_prompt: system_prompt(&config.user, now, &folders, source == Source::Voz),
         },
         cancel,
     };
     // Los errores del turno ya llegan a la ventana como evento.
     let _ = turn.run(conversation_id, text, &mut |event| {
+        match &event {
+            ChatEvent::Start {
+                conversation_id, ..
+            } => {
+                *state.chat.view.lock().unwrap() = Some(*conversation_id);
+            }
+            ChatEvent::Done { content, stopped } => {
+                outcome.content = content.clone();
+                outcome.stopped = *stopped;
+            }
+            ChatEvent::Error { kind, message } => {
+                outcome.error = Some((kind.clone(), message.clone()));
+            }
+            ChatEvent::ToolStart {
+                needs_confirmation: true,
+                ..
+            } if source == Source::Voz => crate::voice::ask_on_screen(app),
+            _ => {}
+        }
         let _ = app.emit("chat-event", event);
     });
     Ok(())
@@ -183,6 +272,12 @@ pub fn chat_cancel(state: State<'_, AppState>) -> bool {
         }
         None => false,
     }
+}
+
+/// La ventana avisa qué conversación tiene abierta (`None`: una nueva).
+#[tauri::command]
+pub fn chat_view(state: State<'_, AppState>, conversation_id: Option<i64>) {
+    *state.chat.view.lock().unwrap() = conversation_id;
 }
 
 #[tauri::command]
@@ -212,6 +307,12 @@ pub fn get_conversation(state: State<'_, AppState>, id: i64) -> CmdResult<Vec<St
 pub fn delete_conversation(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
     if let Some(cancel) = state.chat.running.lock().unwrap().as_ref() {
         cancel.store(true, Ordering::Relaxed);
+    }
+    {
+        let mut view = state.chat.view.lock().unwrap();
+        if *view == Some(id) {
+            *view = None;
+        }
     }
     state.db.delete_conversation(id).map_err(|e| e.to_string())
 }

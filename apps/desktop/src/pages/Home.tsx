@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
-import { MessageSquare, RotateCw } from "lucide-react";
+import { Mic, MessageSquare, RotateCw } from "lucide-react";
 import { Core } from "../components/Core";
 import { EngineBadge } from "../components/EngineBadge";
 import { Panel } from "../components/Panel";
+import { useCoreState } from "../hooks/useCoreState";
+import { api } from "../lib/api";
+import { CORE_LABELS, VOICE_LABELS } from "../lib/coreState";
 import { formatMb, greeting, longDate } from "../lib/time";
 import { useApp } from "../store/app";
+import { useVoice } from "../store/voice";
 
 function useNow(intervalMs = 30_000) {
   const [now, setNow] = useState(() => new Date());
@@ -24,6 +28,13 @@ export function Home() {
   const now = useNow();
   const tz = config?.user.timezone ?? "America/Bogota";
   const gpu = hardware?.gpus[0];
+  const core = useCoreState();
+  const voice = useVoice((s) => s.state);
+  const device = useVoice((s) => s.device);
+  const connected = useVoice((s) => s.connected);
+  const hotkey = config?.voice.hotkey ?? "Ctrl+Shift+Space";
+  const passive = config?.voice.passive_listening ?? true;
+  const coreShown = engine.state === "fallo" ? "error" : core;
 
   return (
     <div className="grid h-full grid-cols-[minmax(0,1.3fr)_minmax(320px,1fr)] gap-6">
@@ -34,19 +45,35 @@ export function Home() {
             {greeting(now, tz)}, {config?.user.nickname ?? "Sam"}.
           </h1>
           <p className="mt-3 max-w-md text-fg-2">
-            Estoy en segundo plano. Ya puedes escribirme; muy pronto también vas a poder despertarme con «Hey Nova».
+            {passive
+              ? `Estoy en segundo plano. Dime «Hey Nova» u «Oye Nova», usa ${hotkey} o escríbeme.`
+              : `Estoy en segundo plano con el micrófono apagado. Usa ${hotkey} para hablarme o escríbeme.`}
           </p>
-          <button
-            type="button"
-            onClick={() => setPage("chat")}
-            className="mt-5 flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:brightness-110"
-          >
-            <MessageSquare size={16} strokeWidth={1.9} />
-            Escribirle a NOVA
-          </button>
+          <div className="mt-5 flex gap-2">
+            <button
+              type="button"
+              onClick={() => setPage("chat")}
+              className="flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:brightness-110"
+            >
+              <MessageSquare size={16} strokeWidth={1.9} />
+              Escribirle a NOVA
+            </button>
+            <button
+              type="button"
+              disabled={!connected}
+              onClick={() => void api.voiceToggle()}
+              className="flex items-center gap-2 rounded-lg border border-line px-4 py-2 text-sm text-fg-2 hover:text-fg disabled:opacity-40"
+            >
+              <Mic size={16} strokeWidth={1.9} />
+              {voice === "escuchando" ? "Dejar de escuchar" : voice === "hablando" ? "Callar" : "Hablarle"}
+            </button>
+          </div>
         </div>
-        <div className="flex justify-center pr-10">
-          <Core size={320} state={engine.state === "fallo" ? "error" : "inactivo"} />
+        <div className="flex flex-col items-center gap-3 pr-10">
+          <Core size={320} state={coreShown} />
+          <p className="text-sm text-fg-3" aria-live="polite">
+            {CORE_LABELS[coreShown]}
+          </p>
         </div>
       </section>
 
@@ -70,6 +97,23 @@ export function Home() {
             </p>
           )}
           {engine.state === "fallo" && <p className="mt-2 text-sm text-fg-2">{engine.message}</p>}
+        </Panel>
+
+        <Panel title="Voz">
+          {connected ? (
+            <>
+              <p className="text-sm">{VOICE_LABELS[voice]}</p>
+              <p className="mt-1 text-xs text-fg-3">
+                {device === "cuda"
+                  ? "Entiende lo que dices con la GPU."
+                  : device === "cpu"
+                    ? "Entiende lo que dices con el procesador (más lento)."
+                    : "Los modelos se cargan la primera vez que le hablas."}
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-fg-3">El motor de voz arranca junto con el motor local.</p>
+          )}
         </Panel>
 
         <Panel title="Tu equipo">

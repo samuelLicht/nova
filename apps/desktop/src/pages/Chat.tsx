@@ -11,13 +11,16 @@ import {
   ShieldAlert,
   Square,
   Trash2,
+  Volume2,
   X,
 } from "lucide-react";
 import { Core } from "../components/Core";
+import { api } from "../lib/api";
 import { argsPreview, type ToolChip, type UiMessage } from "../lib/chat";
 import { Markdown } from "../lib/markdown";
 import { useApp } from "../store/app";
 import { useChat } from "../store/chat";
+import { useVoice } from "../store/voice";
 
 const SUGGESTIONS = [
   "¿Qué hora es?",
@@ -289,8 +292,25 @@ function Message({ message, onConfirm }: { message: UiMessage; onConfirm: (id: s
         )}
         {message.streaming && message.text && <span className="nova-caret" aria-hidden />}
         {message.stopped && <p className="text-xs text-fg-3">Detuviste esta respuesta.</p>}
+        {!message.streaming && message.text && <ReadAloud text={message.text} />}
       </div>
     </li>
+  );
+}
+
+function ReadAloud({ text }: { text: string }) {
+  const connected = useVoice((s) => s.connected);
+  const speaking = useVoice((s) => s.state === "hablando");
+  if (!connected) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => void (speaking ? api.voiceStopSpeaking() : api.voiceSpeak(text))}
+      className="inline-flex items-center gap-1.5 rounded-md px-1.5 py-0.5 text-xs text-fg-3 hover:bg-raised hover:text-fg-2"
+    >
+      {speaking ? <Square size={12} /> : <Volume2 size={13} />}
+      {speaking ? "Callar" : "Leer en voz alta"}
+    </button>
   );
 }
 

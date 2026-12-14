@@ -21,5 +21,6 @@ tauri = { version = "2.13", features = ["tray-icon", "image-png"] }
 tauri-plugin-autostart = "2.7"
 tauri-plugin-single-instance = "2.5"
 tauri-plugin-log = "2"
+tauri-plugin-global-shortcut = "2"
 sysinfo = "0.40"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

@@ -13,6 +13,12 @@ export interface Config {
     input_device: string | null;
     output_device: string | null;
     activation_sound: boolean;
+    tts_speed: number;
+    speak_replies: boolean;
+    hotkey: string;
+    floating_core: boolean;
+    wake_model: string;
+    stt_model: string;
   };
   ai: {
     ollama_url: string;
@@ -124,3 +130,45 @@ export type ChatEvent =
   | { type: "tool_result"; id: string; ok: boolean; summary: string }
   | { type: "done"; content: string; stopped: boolean }
   | { type: "error"; kind: "sin_ollama" | "sin_modelo" | "otro"; message: string };
+
+/** Estados del motor de voz. */
+export type VoiceState = "apagado" | "pasivo" | "escuchando" | "cargando" | "transcribiendo" | "hablando";
+
+export interface VoiceSnapshot {
+  connected: boolean;
+  state: VoiceState;
+  /** "cuda", "cpu" o "sin cargar". */
+  device: string;
+}
+
+export interface VoiceModels {
+  dir: string;
+  kokoro: boolean;
+  whisper: Record<string, boolean>;
+  ready: boolean;
+  missing_mb: number;
+}
+
+export interface VoiceDevices {
+  inputs: string[];
+  outputs: string[];
+  error?: string;
+}
+
+export type VoiceEvent =
+  | { type: "voice_state"; state: VoiceState; device?: string }
+  | { type: "wake" }
+  | { type: "transcript"; text: string; wake: boolean }
+  | { type: "no_speech" }
+  | { type: "speak_start"; id: string }
+  | { type: "speak_done"; id: string; ok: boolean; interrupted: boolean }
+  | { type: "download"; file: string; done: number; total: number }
+  | ({ type: "models" } & VoiceModels)
+  | { type: "voice_error"; kind: string; message: string };
+
+/** Mensaje que llegó por voz y empieza un turno de chat. */
+export interface ExternalMessage {
+  text: string;
+  source: "texto" | "voz";
+  conversation_id: number | null;
+}

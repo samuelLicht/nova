@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { api } from "../lib/api";
 import { applyEvent, fromStored, markAnswered, type UiMessage } from "../lib/chat";
-import type { ChatEvent, Conversation, LlmStatus } from "../lib/types";
+import type { ChatEvent, Conversation, ExternalMessage, LlmStatus } from "../lib/types";
 
 export interface ChatProblem {
   kind: "sin_ollama" | "sin_modelo" | "otro";
@@ -25,6 +25,7 @@ interface ChatState {
   confirm: (callId: string, approved: boolean) => Promise<void>;
   remove: (id: number) => Promise<void>;
   handle: (event: ChatEvent) => void;
+  external: (message: ExternalMessage) => void;
   idle: () => void;
 }
 
@@ -49,6 +50,7 @@ export const useChat = create<ChatState>((set, get) => ({
       listening = true;
       void api.onChatEvent((event) => get().handle(event));
       void api.onChatIdle(() => get().idle());
+      void api.onChatExternal((message) => get().external(message));
     }
     const [conversations, running] = await Promise.all([api.listConversations(), api.chatRunning()]);
     set({ conversations, running });
@@ -75,11 +77,13 @@ export const useChat = create<ChatState>((set, get) => ({
     if (get().running) return;
     const stored = await api.getConversation(id);
     set({ currentId: id, messages: fromStored(stored), problem: null });
+    void api.chatView(id);
   },
 
   startNew: () => {
     if (get().running) return;
     set({ currentId: null, messages: [], problem: null });
+    void api.chatView(null);
   },
 
   send: async (input) => {
@@ -120,6 +124,21 @@ export const useChat = create<ChatState>((set, get) => ({
     set((s) => ({
       conversations: s.conversations.filter((c) => c.id !== id),
       ...(s.currentId === id ? { currentId: null, messages: [] } : {}),
+    }));
+  },
+
+  external: (message) => {
+    // Lo que dijiste por voz aparece como si lo hubieras escrito.
+    const stamp = Date.now();
+    set((s) => ({
+      running: true,
+      problem: null,
+      ...(message.conversation_id !== s.currentId ? { currentId: message.conversation_id } : {}),
+      messages: [
+        ...(message.conversation_id === s.currentId ? s.messages : []),
+        { key: `u${stamp}`, role: "user", text: message.text, tools: [], streaming: false, stopped: false },
+        { key: `a${stamp}`, role: "assistant", text: "", tools: [], streaming: true, stopped: false },
+      ],
     }));
   },
 
