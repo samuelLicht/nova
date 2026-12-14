@@ -7,6 +7,8 @@ authors = [{ name = "Samuel Díaz" }]
 dependencies = [
     "fastapi>=0.120",
     "uvicorn>=0.38",
+    # Uvicorn necesita una biblioteca de WebSocket para el canal con la app.
+    "websockets>=15",
     "numpy>=2.1",
     "faster-whisper>=1.2.1",
     "kokoro-onnx>=0.6.1",

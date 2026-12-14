@@ -13,6 +13,7 @@ Modos de escucha:
 from __future__ import annotations
 
 import logging
+import os
 import threading
 import time
 from collections.abc import Callable
@@ -35,6 +36,8 @@ Event = dict[str, Any]
 Emit = Callable[[Event], None]
 
 # Para reconocer la frase basta con el principio de la frase grabada.
+# Un haz corto cuesta poco con el modelo pequeño y oye mejor la frase.
+WAKE_BEAM = 3
 WAKE_HEAD_SECONDS = 3.5
 PREVIEW_TEXT = "Hola, soy NOVA. Así sueno cuando te leo un recordatorio o te respondo algo."
 
@@ -106,11 +109,19 @@ class RealComponents:
         self.store = store or ModelStore()
 
     def microphone(self, device: str | None) -> Microphone:
+        if path := os.environ.get("NOVA_FAKE_MIC"):
+            from .audio import FileMic
+
+            return FileMic(path)
         from .audio import SoundDeviceMic
 
         return SoundDeviceMic(device)
 
     def output(self, device: str | None) -> Output:
+        if path := os.environ.get("NOVA_FAKE_SPEAKER"):
+            from .audio import FileOutput
+
+            return FileOutput(path)
         from .audio import SoundDeviceOutput
 
         return SoundDeviceOutput(device)
@@ -452,7 +463,7 @@ class VoiceEngine:
         assert self._wake_stt is not None and self._stt is not None
         head_len = int(WAKE_HEAD_SECONDS * SAMPLE_RATE)
         head = audio[:head_len]
-        heard = self._wake_stt.transcribe(head, beam_size=1)
+        heard = self._wake_stt.transcribe(head, beam_size=WAKE_BEAM)
         match = self.matcher.find(heard)
         if match is None:
             return

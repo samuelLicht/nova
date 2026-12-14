@@ -7,7 +7,17 @@ PHRASES = ["hey nova", "oye nova"]
 
 @pytest.mark.parametrize(
     "heard",
-    ["Oye Nova.", "Hey, Nova!", "Ey Nova", "oie noba", "Oyenova", "¡Oye, Nova!", "Bueno, oye Nova"],
+    [
+        "Oye Nova.",
+        "Hey, Nova!",
+        "Ey Nova",
+        "oie noba",
+        "Oyenova",
+        "¡Oye, Nova!",
+        "Bueno, oye Nova",
+        "Inova, cuál es",
+        "Innova cuál es",
+    ],
 )
 def test_finds_phrase_with_whisper_spellings(heard: str) -> None:
     assert WakeMatcher(PHRASES).find(heard) is not None
@@ -19,6 +29,7 @@ def test_finds_phrase_with_whisper_spellings(heard: str) -> None:
         "Nova",
         "El proyecto Nova va bien",
         "Oye, ¿viste lo de la supernova?",
+        "Mi amigo trabaja en Inova desde hace años",
         "Gracias por ver el video",
         "ya te dije que oye nova no",
         "",
@@ -48,3 +59,9 @@ def test_needs_a_phrase() -> None:
 
 def test_normalize() -> None:
     assert normalize("NÓVA") == "nova"
+
+
+def test_fast_hey_nova_keeps_only_the_command() -> None:
+    match = WakeMatcher(PHRASES).find("Innova cuál es la clave para aprender inglés.")
+    assert match is not None
+    assert match.rest == "cuál es la clave para aprender inglés."

@@ -122,3 +122,83 @@ class SoundDeviceOutput:
                 if stop.is_set():
                     return False
         return True
+
+
+# ---------- audio de prueba, para equipos sin micrófono ni parlantes ----------
+
+
+def read_wav(path: str) -> np.ndarray:
+    """Lee un WAV PCM de 16 bits y lo deja mono a 16 kHz."""
+    import wave
+
+    with wave.open(path, "rb") as f:
+        if f.getsampwidth() != 2:
+            raise ValueError(f"{path}: el WAV debe ser PCM de 16 bits")
+        rate, channels = f.getframerate(), f.getnchannels()
+        raw = np.frombuffer(f.readframes(f.getnframes()), dtype="<i2")
+    audio = raw.reshape(-1, channels).mean(axis=1).astype(np.float32) / 32768
+    if rate != SAMPLE_RATE:
+        n = int(len(audio) * SAMPLE_RATE / rate)
+        audio = np.interp(np.linspace(0, len(audio) - 1, n), np.arange(len(audio)), audio)
+    return audio.astype(np.float32)
+
+
+class FileMic:
+    """Reproduce un WAV como si fuera el micrófono, al ritmo real, y luego silencio.
+
+    Se usa con la variable NOVA_FAKE_MIC para probar sin micrófono.
+    """
+
+    def __init__(self, path: str) -> None:
+        audio = read_wav(path)
+        self.frames = [audio[i : i + FRAME] for i in range(0, len(audio) - FRAME + 1, FRAME)]
+        self.index = 0
+        self.started = 0.0
+        self.noise = np.random.default_rng(0)
+
+    def start(self) -> None:
+        import time
+
+        self.started = time.monotonic()
+
+    def read(self, timeout: float) -> np.ndarray | None:
+        import time
+
+        due = self.started + self.index * FRAME / SAMPLE_RATE
+        wait = due - time.monotonic()
+        if wait > timeout:
+            time.sleep(timeout)
+            return None
+        if wait > 0:
+            time.sleep(wait)
+        frame = (
+            self.frames[self.index]
+            if self.index < len(self.frames)
+            else self.noise.normal(0, 0.003, FRAME).astype(np.float32)
+        )
+        self.index += 1
+        return frame
+
+    def stop(self) -> None:
+        pass
+
+
+class FileOutput:
+    """Guarda lo último que NOVA dijo en un WAV, tardando lo mismo que al sonar.
+
+    Se usa con la variable NOVA_FAKE_SPEAKER para probar sin parlantes.
+    """
+
+    def __init__(self, path: str) -> None:
+        self.path = path
+
+    def play(self, samples: np.ndarray, rate: int, stop: threading.Event) -> bool:
+        import wave
+
+        pcm = (np.clip(samples, -1, 1) * 32767).astype("<i2")
+        with wave.open(self.path, "wb") as f:
+            f.setnchannels(1)
+            f.setsampwidth(2)
+            f.setframerate(rate)
+            f.writeframes(pcm.tobytes())
+        return not stop.wait(len(samples) / rate)

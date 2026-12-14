@@ -24,6 +24,13 @@ JOINED: dict[str, tuple[str, ...]] = {
     "heynova": ("hey", "nova"),
     "eynova": ("hey", "nova"),
     "oyenova": ("oye", "nova"),
+    # «Hey Nova» dicho rápido; el modelo pequeño lo escribe así.
+    "inova": ("hey", "nova"),
+    "innova": ("hey", "nova"),
+    "ynova": ("hey", "nova"),
+    "einova": ("hey", "nova"),
+    "heinova": ("hey", "nova"),
+    "jeinova": ("hey", "nova"),
 }
 
 # La frase tiene que estar al principio: dentro de las primeras palabras.
