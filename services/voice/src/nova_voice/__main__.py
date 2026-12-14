@@ -49,7 +49,10 @@ def main() -> int:
     server = uvicorn.Server(config)
     threading.Thread(target=_watch_parent, args=(server,), daemon=True).start()
     log.info("motor escuchando en 127.0.0.1:%s", port)
-    server.run()
+    try:
+        server.run()
+    finally:
+        app.state.voice.shutdown()
     return 0
 
 

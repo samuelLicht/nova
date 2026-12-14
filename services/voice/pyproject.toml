@@ -7,6 +7,17 @@ authors = [{ name = "Samuel Díaz" }]
 dependencies = [
     "fastapi>=0.120",
     "uvicorn>=0.38",
+    "numpy>=2.1",
+    "faster-whisper>=1.2.1",
+    "kokoro-onnx>=0.6.1",
+    "sounddevice>=0.5.3",
+]
+
+[project.optional-dependencies]
+# Bibliotecas de CUDA para que Whisper use la GPU NVIDIA en Windows.
+cuda = [
+    "nvidia-cublas-cu12>=12.4 ; sys_platform == 'win32'",
+    "nvidia-cudnn-cu12>=9.1,<10 ; sys_platform == 'win32'",
 ]
 
 [dependency-groups]

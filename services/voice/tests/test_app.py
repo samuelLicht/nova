@@ -1,4 +1,7 @@
+from pathlib import Path
+
 import pytest
+from fakes import FakeComponents
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
@@ -48,12 +51,14 @@ def test_short_token_refused() -> None:
 
 def test_websocket_ping_and_status(client: TestClient) -> None:
     with client.websocket_connect("ws://127.0.0.1/ws", headers=AUTH) as ws:
+        first = ws.receive_json()
+        assert first["type"] == "voice_state" and first["state"] == "apagado"
         ws.send_json({"type": "ping", "id": 1})
         assert ws.receive_json() == {"type": "pong", "id": 1}
         ws.send_json({"type": "status", "id": 2})
         reply = ws.receive_json()
         assert reply["type"] == "status"
-        assert reply["listening"] is False
+        assert reply["voice"] == "apagado"
         ws.send_json({"type": "inventado", "id": 3})
         assert ws.receive_json()["type"] == "error"
         ws.send_json(["sin", "tipo"])
@@ -71,3 +76,30 @@ def test_websocket_rejects_origin(client: TestClient) -> None:
     with pytest.raises(WebSocketDisconnect):
         with client.websocket_connect("ws://127.0.0.1/ws", headers=headers) as ws:
             ws.receive_json()
+
+
+def test_websocket_voice_commands_and_events(tmp_path: Path) -> None:
+    comps = FakeComponents(tmp_path)
+    app = create_app(TOKEN, comps)
+    client = TestClient(app, base_url="http://127.0.0.1")
+    with client.websocket_connect("ws://127.0.0.1/ws", headers=AUTH) as ws:
+        assert ws.receive_json()["type"] == "voice_state"
+        ws.send_json({"type": "voice_configure", "id": 1, "settings": {"passive": False}})
+        assert _until(ws, "ok")["id"] == 1
+        ws.send_json({"type": "speak", "id": 2, "speak_id": "r9", "text": "Hola, Sam."})
+        assert _until(ws, "speak_done")["id"] == "r9"
+        ws.send_json({"type": "speak", "id": 3, "speak_id": "r10"})
+        assert _until(ws, "error")["message"] == "falta text"
+        ws.send_json({"type": "models_status", "id": 4})
+        assert _until(ws, "models")["ready"] is True
+        ws.send_json({"type": "voice_preview", "id": 5, "voice": "nadie"})
+        assert _until(ws, "error")["id"] == 5
+    app.state.voice.shutdown()
+
+
+def _until(ws, kind: str) -> dict:  # noqa: ANN001
+    for _ in range(50):
+        message = ws.receive_json()
+        if message["type"] == kind:
+            return message
+    raise AssertionError(kind)
