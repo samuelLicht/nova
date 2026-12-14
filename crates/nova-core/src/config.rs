@@ -96,6 +96,10 @@ pub struct AiConfig {
     pub model: String,
     /// Segundos que el modelo queda cargado después de usarlo.
     pub keep_alive_secs: u32,
+    /// Razonamiento paso a paso antes de responder: más lento, a veces mejor.
+    pub think: bool,
+    /// Tamaño de la ventana de contexto en tokens.
+    pub context_tokens: u32,
 }
 
 impl Default for AiConfig {
@@ -104,6 +108,8 @@ impl Default for AiConfig {
             ollama_url: "http://127.0.0.1:11434".into(),
             model: String::new(),
             keep_alive_secs: 300,
+            think: false,
+            context_tokens: 8192,
         }
     }
 }
@@ -199,6 +205,21 @@ impl Config {
                 "Ollama debe estar en este mismo equipo (127.0.0.1 o localhost)".into(),
             ));
         }
+        let model = self.ai.model.trim();
+        if model.len() > 100
+            || !model
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "._-:/".contains(c))
+        {
+            return Err(NovaError::Config(format!(
+                "«{model}» no parece un nombre de modelo de Ollama"
+            )));
+        }
+        if !(2048..=65536).contains(&self.ai.context_tokens) {
+            return Err(NovaError::Config(
+                "el contexto debe estar entre 2048 y 65536 tokens".into(),
+            ));
+        }
         Ok(())
     }
 
@@ -285,6 +306,15 @@ mod tests {
 
         let mut config = Config::default();
         config.ai.ollama_url = "http://192.168.1.10:11434".into();
+        assert!(config.validate().is_err());
+
+        let mut config = Config::default();
+        config.ai.model = "qwen3.5:9b".into();
+        assert!(config.validate().is_ok());
+        config.ai.model = "qwen3.5:9b; rm -rf".into();
+        assert!(config.validate().is_err());
+        config.ai.model = String::new();
+        config.ai.context_tokens = 512;
         assert!(config.validate().is_err());
 
         let mut config = Config::default();

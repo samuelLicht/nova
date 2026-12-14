@@ -14,19 +14,41 @@ use crate::error::Result;
 pub const DB_FILE: &str = "nova.db";
 
 /// Migraciones en orden. Nunca se edita una ya publicada: se agrega otra.
-const MIGRATIONS: &[(i64, &str)] = &[(
-    1,
-    "CREATE TABLE action_log (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        created_at TEXT NOT NULL,
-        source TEXT NOT NULL,
-        action TEXT NOT NULL,
-        params TEXT NOT NULL DEFAULT '{}',
-        status TEXT NOT NULL CHECK (status IN ('ok', 'error', 'cancelada', 'pendiente')),
-        detail TEXT
-    );
-    CREATE INDEX idx_action_log_created ON action_log(created_at DESC);",
-)];
+const MIGRATIONS: &[(i64, &str)] = &[
+    (
+        1,
+        "CREATE TABLE action_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            created_at TEXT NOT NULL,
+            source TEXT NOT NULL,
+            action TEXT NOT NULL,
+            params TEXT NOT NULL DEFAULT '{}',
+            status TEXT NOT NULL CHECK (status IN ('ok', 'error', 'cancelada', 'pendiente')),
+            detail TEXT
+        );
+        CREATE INDEX idx_action_log_created ON action_log(created_at DESC);",
+    ),
+    (
+        2,
+        "CREATE TABLE conversations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            conversation_id INTEGER NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+            role TEXT NOT NULL CHECK (role IN ('user', 'assistant', 'tool')),
+            content TEXT NOT NULL,
+            tool_calls TEXT,
+            tool_name TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_messages_conversation ON messages(conversation_id, id);
+        CREATE INDEX idx_conversations_updated ON conversations(updated_at DESC);",
+    ),
+];
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct ActionEntry {
@@ -40,7 +62,7 @@ pub struct ActionEntry {
 }
 
 pub struct Database {
-    conn: Mutex<Connection>,
+    pub(crate) conn: Mutex<Connection>,
 }
 
 impl Database {
@@ -147,7 +169,7 @@ impl Database {
     }
 }
 
-fn now() -> String {
+pub(crate) fn now() -> String {
     chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
 }
 

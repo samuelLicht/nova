@@ -12,6 +12,16 @@ pub enum NovaError {
     System(String),
     #[error("motor local: {0}")]
     Engine(String),
+    #[error("Ollama no está abierto en este equipo")]
+    OllamaUnavailable,
+    #[error("el modelo {0} no está descargado")]
+    ModelMissing(String),
+    #[error("modelo de lenguaje: {0}")]
+    Llm(String),
+    #[error("{0}")]
+    Tool(String),
+    #[error("cancelado")]
+    Cancelled,
 }
 
 pub type Result<T> = std::result::Result<T, NovaError>;

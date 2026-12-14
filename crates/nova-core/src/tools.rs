@@ -1,0 +1,956 @@
+//! Herramientas que el modelo puede pedir.
+//!
+//! El modelo nunca ejecuta comandos libres: solo elige una herramienta de esta
+//! lista y le pasa parámetros, que aquí se validan antes de hacer nada. Cada
+//! herramienta tiene un nivel de riesgo, y las peligrosas esperan tu
+//! confirmación.
+
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+
+use chrono::{DateTime, Datelike, FixedOffset, Timelike};
+use serde::Serialize;
+use serde_json::{json, Map, Value};
+
+use crate::config::is_path_allowed;
+use crate::error::{NovaError, Result};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Risk {
+    /// Solo lee información.
+    Lectura,
+    /// Cambia algo que se deshace fácil, como abrir una app.
+    Cambio,
+    /// Puede perder trabajo o datos: siempre pide confirmación.
+    Peligrosa,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum ParamKind {
+    Text,
+    OneOf(&'static [&'static str]),
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Param {
+    pub name: &'static str,
+    pub description: &'static str,
+    pub kind: ParamKind,
+    pub required: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct ToolSpec {
+    pub name: &'static str,
+    /// Lo que se muestra en la interfaz.
+    pub label: &'static str,
+    pub description: &'static str,
+    pub risk: Risk,
+    pub params: &'static [Param],
+}
+
+impl ToolSpec {
+    /// Definición en el formato de herramientas de Ollama.
+    pub fn definition(&self) -> Value {
+        let mut properties = Map::new();
+        let mut required = Vec::new();
+        for p in self.params {
+            let mut prop = json!({ "type": "string", "description": p.description });
+            if let ParamKind::OneOf(options) = p.kind {
+                prop["enum"] = json!(options);
+            }
+            properties.insert(p.name.to_string(), prop);
+            if p.required {
+                required.push(p.name);
+            }
+        }
+        json!({
+            "type": "function",
+            "function": {
+                "name": self.name,
+                "description": self.description,
+                "parameters": {
+                    "type": "object",
+                    "properties": properties,
+                    "required": required,
+                },
+            },
+        })
+    }
+}
+
+/// Qué abrir en el sistema.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OpenTarget {
+    Program(&'static str),
+    Uri(String),
+    Path(PathBuf),
+}
+
+/// Lo que las herramientas necesitan del sistema operativo. La app usa
+/// [`SystemHost`]; las pruebas, uno falso que solo anota.
+pub trait Host: Send + Sync {
+    fn open(&self, target: &OpenTarget) -> Result<()>;
+    /// Cierra todos los procesos con ese nombre y devuelve cuántos cerró.
+    fn kill_processes(&self, name: &str) -> Result<usize>;
+    fn stats_summary(&self) -> String;
+    fn now(&self) -> DateTime<FixedOffset>;
+}
+
+pub struct ToolContext<'a> {
+    pub allowed_folders: &'a [PathBuf],
+    pub host: &'a dyn Host,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ToolOutcome {
+    pub ok: bool,
+    /// Frase corta para la interfaz.
+    pub summary: String,
+    /// Lo que se le devuelve al modelo.
+    pub content: String,
+}
+
+impl ToolOutcome {
+    fn ok(summary: impl Into<String>, content: impl Into<String>) -> Self {
+        Self {
+            ok: true,
+            summary: summary.into(),
+            content: content.into(),
+        }
+    }
+
+    fn fail(message: impl Into<String>) -> Self {
+        let message = message.into();
+        Self {
+            ok: false,
+            summary: message.clone(),
+            content: format!("Error: {message}"),
+        }
+    }
+}
+
+const APPS: &[&str] = &[
+    "navegador",
+    "explorador",
+    "calculadora",
+    "bloc_de_notas",
+    "configuracion",
+    "administrador_de_tareas",
+    "terminal",
+    "spotify",
+    "discord",
+    "steam",
+    "vscode",
+];
+
+fn app_target(app: &str) -> Option<OpenTarget> {
+    Some(match app {
+        "navegador" => OpenTarget::Uri("https://www.google.com".into()),
+        "explorador" => OpenTarget::Program("explorer.exe"),
+        "calculadora" => OpenTarget::Program("calc.exe"),
+        "bloc_de_notas" => OpenTarget::Program("notepad.exe"),
+        "configuracion" => OpenTarget::Uri("ms-settings:".into()),
+        "administrador_de_tareas" => OpenTarget::Program("taskmgr.exe"),
+        "terminal" => OpenTarget::Program("wt.exe"),
+        "spotify" => OpenTarget::Uri("spotify:".into()),
+        "discord" => OpenTarget::Uri("discord:".into()),
+        "steam" => OpenTarget::Uri("steam:".into()),
+        "vscode" => OpenTarget::Uri("vscode:".into()),
+        _ => return None,
+    })
+}
+
+/// Procesos que NOVA nunca cierra, aunque se lo pidan.
+const PROTECTED_PROCESSES: &[&str] = &[
+    "system",
+    "registry",
+    "smss",
+    "csrss",
+    "wininit",
+    "winlogon",
+    "services",
+    "lsass",
+    "svchost",
+    "dwm",
+    "explorer",
+    "fontdrvhost",
+    "sihost",
+    "ctfmon",
+    "msmpeng",
+    "securityhealthservice",
+    "nova",
+    "nova-desktop",
+    "ollama",
+    "ollama app",
+    "python",
+    "pythonw",
+    "vgc",
+    "vgtray",
+];
+
+static TOOLS: &[ToolSpec] = &[
+    ToolSpec {
+        name: "fecha_hora",
+        label: "Fecha y hora",
+        description: "Devuelve la fecha y la hora actuales del equipo.",
+        risk: Risk::Lectura,
+        params: &[],
+    },
+    ToolSpec {
+        name: "info_sistema",
+        label: "Estado del equipo",
+        description: "Devuelve el uso actual de CPU, RAM, GPU y VRAM del equipo.",
+        risk: Risk::Lectura,
+        params: &[],
+    },
+    ToolSpec {
+        name: "buscar_archivos",
+        label: "Buscar archivos",
+        description: "Busca archivos y carpetas por nombre dentro de las carpetas permitidas \
+                      (Escritorio, Descargas, Documentos y las que el usuario agregó). \
+                      Devuelve hasta 20 rutas.",
+        risk: Risk::Lectura,
+        params: &[
+            Param {
+                name: "consulta",
+                description:
+                    "Palabras que debe tener el nombre, por ejemplo 'factura celular' o '.pdf'.",
+                kind: ParamKind::Text,
+                required: true,
+            },
+            Param {
+                name: "carpeta",
+                description: "Opcional: ruta de una carpeta permitida para buscar solo ahí.",
+                kind: ParamKind::Text,
+                required: false,
+            },
+        ],
+    },
+    ToolSpec {
+        name: "abrir_archivo",
+        label: "Abrir archivo",
+        description: "Abre un archivo o carpeta con su programa predeterminado. La ruta debe \
+                      estar dentro de las carpetas permitidas; usa buscar_archivos antes si no \
+                      sabes la ruta exacta.",
+        risk: Risk::Cambio,
+        params: &[Param {
+            name: "ruta",
+            description: "Ruta completa del archivo o carpeta.",
+            kind: ParamKind::Text,
+            required: true,
+        }],
+    },
+    ToolSpec {
+        name: "abrir_app",
+        label: "Abrir app",
+        description: "Abre una aplicación de la lista.",
+        risk: Risk::Cambio,
+        params: &[Param {
+            name: "app",
+            description: "Aplicación a abrir.",
+            kind: ParamKind::OneOf(APPS),
+            required: true,
+        }],
+    },
+    ToolSpec {
+        name: "abrir_web",
+        label: "Abrir página",
+        description: "Abre una dirección web http o https en el navegador.",
+        risk: Risk::Cambio,
+        params: &[Param {
+            name: "url",
+            description: "Dirección completa, empezando por https://.",
+            kind: ParamKind::Text,
+            required: true,
+        }],
+    },
+    ToolSpec {
+        name: "buscar_web",
+        label: "Buscar en la web",
+        description: "Abre una búsqueda de Google en el navegador con el texto dado.",
+        risk: Risk::Cambio,
+        params: &[Param {
+            name: "consulta",
+            description: "Lo que se quiere buscar.",
+            kind: ParamKind::Text,
+            required: true,
+        }],
+    },
+    ToolSpec {
+        name: "cerrar_app",
+        label: "Cerrar app",
+        description: "Cierra todas las ventanas de un programa por el nombre de su proceso, por \
+                      ejemplo 'chrome' o 'spotify'. Se puede perder trabajo sin guardar, por eso \
+                      el usuario lo confirma.",
+        risk: Risk::Peligrosa,
+        params: &[Param {
+            name: "proceso",
+            description: "Nombre del proceso, con o sin .exe.",
+            kind: ParamKind::Text,
+            required: true,
+        }],
+    },
+];
+
+pub struct Toolbox {
+    tools: &'static [ToolSpec],
+}
+
+impl Default for Toolbox {
+    fn default() -> Self {
+        Self { tools: TOOLS }
+    }
+}
+
+impl Toolbox {
+    pub fn specs(&self) -> &'static [ToolSpec] {
+        self.tools
+    }
+
+    pub fn get(&self, name: &str) -> Option<&'static ToolSpec> {
+        self.tools.iter().find(|t| t.name == name)
+    }
+
+    pub fn definitions(&self) -> Vec<Value> {
+        self.tools.iter().map(ToolSpec::definition).collect()
+    }
+
+    /// Revisa y normaliza los parámetros que mandó el modelo.
+    pub fn validate(&self, name: &str, args: &Value) -> Result<Map<String, Value>> {
+        let spec = self
+            .get(name)
+            .ok_or_else(|| NovaError::Tool(format!("no existe la herramienta {name}")))?;
+        let empty = Map::new();
+        let given = match args {
+            Value::Object(map) => map,
+            Value::Null => &empty,
+            _ => return Err(NovaError::Tool("los parámetros deben ser un objeto".into())),
+        };
+        let mut clean = Map::new();
+        for p in spec.params {
+            let value = given.get(p.name).and_then(|v| match v {
+                Value::String(s) => Some(s.trim().to_string()),
+                Value::Number(n) => Some(n.to_string()),
+                _ => None,
+            });
+            let value = value.filter(|v| !v.is_empty());
+            match (value, p.required) {
+                (None, true) => {
+                    return Err(NovaError::Tool(format!("falta el parámetro {}", p.name)))
+                }
+                (None, false) => {}
+                (Some(v), _) => {
+                    if v.chars().count() > 2000 {
+                        return Err(NovaError::Tool(format!("{} es demasiado largo", p.name)));
+                    }
+                    let v = match p.kind {
+                        ParamKind::Text => v,
+                        ParamKind::OneOf(options) => {
+                            let normal = v.to_lowercase().replace([' ', '-'], "_");
+                            let normal = strip_accents(&normal);
+                            if !options.contains(&normal.as_str()) {
+                                return Err(NovaError::Tool(format!(
+                                    "{} no es una opción válida para {}",
+                                    v, p.name
+                                )));
+                            }
+                            normal
+                        }
+                    };
+                    clean.insert(p.name.to_string(), Value::String(v));
+                }
+            }
+        }
+        Ok(clean)
+    }
+
+    /// Ejecuta una herramienta con parámetros ya validados.
+    pub fn execute(&self, name: &str, args: &Map<String, Value>, ctx: &ToolContext) -> ToolOutcome {
+        let text = |key: &str| args.get(key).and_then(Value::as_str).unwrap_or_default();
+        let result = match name {
+            "fecha_hora" => Ok(fecha_hora(ctx.host.now())),
+            "info_sistema" => {
+                let s = ctx.host.stats_summary();
+                Ok(ToolOutcome::ok("Leí el estado del equipo", s))
+            }
+            "buscar_archivos" => buscar_archivos(text("consulta"), args.get("carpeta"), ctx),
+            "abrir_archivo" => abrir_archivo(text("ruta"), ctx),
+            "abrir_app" => abrir_app(text("app"), ctx),
+            "abrir_web" => abrir_web(text("url"), ctx),
+            "buscar_web" => buscar_web(text("consulta"), ctx),
+            "cerrar_app" => cerrar_app(text("proceso"), ctx),
+            other => Err(NovaError::Tool(format!("no existe la herramienta {other}"))),
+        };
+        result.unwrap_or_else(|e| ToolOutcome::fail(e.to_string()))
+    }
+}
+
+fn strip_accents(s: &str) -> String {
+    s.chars()
+        .map(|c| match c {
+            'á' | 'à' | 'ä' => 'a',
+            'é' | 'è' | 'ë' => 'e',
+            'í' | 'ì' | 'ï' => 'i',
+            'ó' | 'ò' | 'ö' => 'o',
+            'ú' | 'ù' | 'ü' => 'u',
+            other => other,
+        })
+        .collect()
+}
+
+const DAYS: [&str; 7] = [
+    "lunes",
+    "martes",
+    "miércoles",
+    "jueves",
+    "viernes",
+    "sábado",
+    "domingo",
+];
+const MONTHS: [&str; 12] = [
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre",
+];
+
+/// Fecha y hora en español, por ejemplo "lunes 14 de diciembre de 2026, 3:05 p. m.".
+pub fn spanish_datetime(now: DateTime<FixedOffset>) -> String {
+    let (pm, hour) = now.hour12();
+    format!(
+        "{} {} de {} de {}, {}:{:02} {}",
+        DAYS[now.weekday().num_days_from_monday() as usize],
+        now.day(),
+        MONTHS[now.month0() as usize],
+        now.year(),
+        hour,
+        now.minute(),
+        if pm { "p. m." } else { "a. m." }
+    )
+}
+
+fn fecha_hora(now: DateTime<FixedOffset>) -> ToolOutcome {
+    let text = spanish_datetime(now);
+    ToolOutcome::ok(
+        format!("Son las {}", text.rsplit(", ").next().unwrap_or("")),
+        text,
+    )
+}
+
+const SKIP_DIRS: &[&str] = &["node_modules", "target", "__pycache__", "$recycle.bin"];
+const MAX_VISITED: usize = 25_000;
+const MAX_DEPTH: usize = 6;
+const MAX_RESULTS: usize = 20;
+
+/// Busca por nombre sin salir de las carpetas permitidas.
+pub fn search_files(query: &str, roots: &[PathBuf]) -> Vec<PathBuf> {
+    let words: Vec<String> = query
+        .split_whitespace()
+        .map(|w| strip_accents(&w.to_lowercase()))
+        .collect();
+    if words.is_empty() {
+        return Vec::new();
+    }
+    let mut found = Vec::new();
+    let mut visited = 0;
+    let mut queue: VecDeque<(PathBuf, usize)> = roots.iter().map(|r| (r.clone(), 0)).collect();
+    while let Some((dir, depth)) = queue.pop_front() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            visited += 1;
+            if visited > MAX_VISITED || found.len() >= MAX_RESULTS {
+                return found;
+            }
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.starts_with('.') {
+                continue;
+            }
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_symlink() {
+                continue;
+            }
+            let lower = strip_accents(&name.to_lowercase());
+            if words.iter().all(|w| lower.contains(w.as_str())) {
+                found.push(entry.path());
+            }
+            if kind.is_dir() && depth + 1 < MAX_DEPTH && !SKIP_DIRS.contains(&lower.as_str()) {
+                queue.push_back((entry.path(), depth + 1));
+            }
+        }
+    }
+    found
+}
+
+fn buscar_archivos(query: &str, folder: Option<&Value>, ctx: &ToolContext) -> Result<ToolOutcome> {
+    let roots: Vec<PathBuf> = match folder.and_then(Value::as_str) {
+        Some(f) => {
+            let path = PathBuf::from(f);
+            if !is_path_allowed(&path, ctx.allowed_folders) {
+                return Err(NovaError::Tool(format!(
+                    "{f} está fuera de las carpetas permitidas"
+                )));
+            }
+            vec![path]
+        }
+        None => ctx.allowed_folders.to_vec(),
+    };
+    if roots.is_empty() {
+        return Err(NovaError::Tool(
+            "no hay carpetas permitidas; agrégalas en Configuración".into(),
+        ));
+    }
+    let found = search_files(query, &roots);
+    if found.is_empty() {
+        return Ok(ToolOutcome::ok(
+            format!("No encontré nada con «{query}»"),
+            format!("No hay archivos cuyo nombre contenga «{query}»."),
+        ));
+    }
+    let list = found
+        .iter()
+        .map(|p| p.display().to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let n = found.len();
+    Ok(ToolOutcome::ok(
+        format!(
+            "Encontré {n} {}",
+            if n == 1 { "resultado" } else { "resultados" }
+        ),
+        list,
+    ))
+}
+
+fn abrir_archivo(ruta: &str, ctx: &ToolContext) -> Result<ToolOutcome> {
+    let path = Path::new(ruta);
+    if !path.exists() {
+        return Err(NovaError::Tool(format!("{ruta} no existe")));
+    }
+    if !is_path_allowed(path, ctx.allowed_folders) {
+        return Err(NovaError::Tool(format!(
+            "{ruta} está fuera de las carpetas permitidas"
+        )));
+    }
+    ctx.host.open(&OpenTarget::Path(path.to_path_buf()))?;
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| ruta.to_string());
+    Ok(ToolOutcome::ok(
+        format!("Abrí {name}"),
+        format!("Se abrió {ruta}."),
+    ))
+}
+
+fn abrir_app(app: &str, ctx: &ToolContext) -> Result<ToolOutcome> {
+    let target =
+        app_target(app).ok_or_else(|| NovaError::Tool(format!("no conozco la app {app}")))?;
+    ctx.host.open(&target)?;
+    let pretty = app.replace('_', " ");
+    Ok(ToolOutcome::ok(
+        format!("Abrí {pretty}"),
+        format!("Se abrió {pretty}."),
+    ))
+}
+
+/// Solo direcciones http(s) sin espacios ni caracteres de control.
+pub fn valid_web_url(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    (lower.starts_with("https://") || lower.starts_with("http://"))
+        && url.len() > "https://".len()
+        && url.len() <= 2000
+        && !url
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || c == '"')
+}
+
+fn abrir_web(url: &str, ctx: &ToolContext) -> Result<ToolOutcome> {
+    if !valid_web_url(url) {
+        return Err(NovaError::Tool(
+            "solo abro direcciones que empiecen por http:// o https://".into(),
+        ));
+    }
+    ctx.host.open(&OpenTarget::Uri(url.to_string()))?;
+    Ok(ToolOutcome::ok(
+        "Abrí la página en el navegador",
+        format!("Se abrió {url}."),
+    ))
+}
+
+fn percent_encode(text: &str) -> String {
+    let mut out = String::new();
+    for b in text.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char)
+            }
+            b' ' => out.push('+'),
+            other => out.push_str(&format!("%{other:02X}")),
+        }
+    }
+    out
+}
+
+fn buscar_web(query: &str, ctx: &ToolContext) -> Result<ToolOutcome> {
+    let url = format!("https://www.google.com/search?q={}", percent_encode(query));
+    ctx.host.open(&OpenTarget::Uri(url))?;
+    Ok(ToolOutcome::ok(
+        format!("Busqué «{query}» en Google"),
+        "Se abrió la búsqueda en el navegador.",
+    ))
+}
+
+/// Nombre de proceso sin `.exe` y en minúsculas.
+pub fn process_stem(name: &str) -> String {
+    let lower = name.trim().to_lowercase();
+    lower
+        .strip_suffix(".exe")
+        .map(str::to_string)
+        .unwrap_or(lower)
+}
+
+fn cerrar_app(proceso: &str, ctx: &ToolContext) -> Result<ToolOutcome> {
+    let stem = process_stem(proceso);
+    if stem.is_empty() || stem.contains(['/', '\\']) {
+        return Err(NovaError::Tool("nombre de proceso no válido".into()));
+    }
+    if PROTECTED_PROCESSES.contains(&stem.as_str()) {
+        return Err(NovaError::Tool(format!(
+            "{stem} es parte de Windows o de NOVA y no lo cierro"
+        )));
+    }
+    let closed = ctx.host.kill_processes(&stem)?;
+    if closed == 0 {
+        return Err(NovaError::Tool(format!("no hay ningún {stem} abierto")));
+    }
+    Ok(ToolOutcome::ok(
+        format!("Cerré {stem}"),
+        format!("Se cerraron {closed} procesos de {stem}."),
+    ))
+}
+
+/// El sistema de verdad.
+pub struct SystemHost {
+    sys: std::sync::Mutex<sysinfo::System>,
+}
+
+impl SystemHost {
+    pub fn new() -> Result<Self> {
+        Ok(Self {
+            sys: std::sync::Mutex::new(crate::diagnostics::new_system()?),
+        })
+    }
+}
+
+impl Host for SystemHost {
+    fn open(&self, target: &OpenTarget) -> Result<()> {
+        use std::process::Command;
+        let mut cmd = match target {
+            OpenTarget::Program(exe) => Command::new(exe),
+            OpenTarget::Uri(uri) => opener(uri.as_ref()),
+            OpenTarget::Path(path) => opener(path.as_os_str()),
+        };
+        cmd.spawn()
+            .map_err(|e| NovaError::Tool(format!("no se pudo abrir: {e}")))?;
+        Ok(())
+    }
+
+    fn kill_processes(&self, stem: &str) -> Result<usize> {
+        let mut sys = self.sys.lock().expect("bloqueo del sistema");
+        sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
+        let mut closed = 0;
+        for process in sys.processes().values() {
+            if process_stem(&process.name().to_string_lossy()) == stem && process.kill() {
+                closed += 1;
+            }
+        }
+        Ok(closed)
+    }
+
+    fn stats_summary(&self) -> String {
+        let mut sys = self.sys.lock().expect("bloqueo del sistema");
+        let stats = crate::diagnostics::live_stats(&mut sys, &[]);
+        let mut text = format!(
+            "CPU: {:.0} %. RAM: {:.1} de {:.1} GB.",
+            stats.cpu_percent,
+            stats.ram_used_mb as f64 / 1024.0,
+            stats.ram_total_mb as f64 / 1024.0
+        );
+        if let Some(gpu) = stats.gpu {
+            text.push_str(&format!(
+                " GPU {}: {} %. VRAM: {:.1} de {:.1} GB.",
+                gpu.name,
+                gpu.utilization_percent
+                    .map(|u| u.to_string())
+                    .unwrap_or("?".into()),
+                gpu.vram_used_mb as f64 / 1024.0,
+                gpu.vram_total_mb as f64 / 1024.0
+            ));
+        }
+        text
+    }
+
+    fn now(&self) -> DateTime<FixedOffset> {
+        chrono::Local::now().fixed_offset()
+    }
+}
+
+/// Abre con el programa predeterminado sin pasar por una consola, así un
+/// nombre con caracteres raros no se interpreta como comando.
+fn opener(arg: &std::ffi::OsStr) -> std::process::Command {
+    #[cfg(windows)]
+    let mut cmd = std::process::Command::new("explorer.exe");
+    #[cfg(not(windows))]
+    let mut cmd = std::process::Command::new("xdg-open");
+    cmd.arg(arg);
+    crate::diagnostics::hide_console(&mut cmd);
+    cmd
+}
+
+#[cfg(test)]
+pub mod testing {
+    use super::*;
+    use std::sync::Mutex;
+
+    /// Sistema falso que anota lo que le piden.
+    #[derive(Default)]
+    pub struct FakeHost {
+        pub opened: Mutex<Vec<OpenTarget>>,
+        pub killed: Mutex<Vec<String>>,
+        pub running: Vec<&'static str>,
+    }
+
+    impl Host for FakeHost {
+        fn open(&self, target: &OpenTarget) -> Result<()> {
+            self.opened.lock().unwrap().push(target.clone());
+            Ok(())
+        }
+
+        fn kill_processes(&self, stem: &str) -> Result<usize> {
+            self.killed.lock().unwrap().push(stem.to_string());
+            Ok(self.running.iter().filter(|p| **p == stem).count())
+        }
+
+        fn stats_summary(&self) -> String {
+            "CPU: 5 %.".into()
+        }
+
+        fn now(&self) -> DateTime<FixedOffset> {
+            DateTime::parse_from_rfc3339("2026-12-14T15:05:00-05:00").unwrap()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::testing::FakeHost;
+    use super::*;
+
+    fn run(tool: &str, args: Value, host: &FakeHost, folders: &[PathBuf]) -> ToolOutcome {
+        let tb = Toolbox::default();
+        let ctx = ToolContext {
+            allowed_folders: folders,
+            host,
+        };
+        let clean = tb.validate(tool, &args).unwrap();
+        tb.execute(tool, &clean, &ctx)
+    }
+
+    #[test]
+    fn definitions_have_ollama_shape() {
+        let tb = Toolbox::default();
+        let defs = tb.definitions();
+        assert_eq!(defs.len(), tb.specs().len());
+        let app = defs
+            .iter()
+            .find(|d| d["function"]["name"] == "abrir_app")
+            .unwrap();
+        assert_eq!(app["type"], "function");
+        assert_eq!(app["function"]["parameters"]["required"][0], "app");
+        assert!(app["function"]["parameters"]["properties"]["app"]["enum"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("calculadora")));
+        let names: std::collections::HashSet<_> = tb.specs().iter().map(|t| t.name).collect();
+        assert_eq!(names.len(), tb.specs().len(), "nombres repetidos");
+    }
+
+    #[test]
+    fn validation_rejects_bad_input() {
+        let tb = Toolbox::default();
+        assert!(tb.validate("borrar_todo", &json!({})).is_err());
+        assert!(tb.validate("abrir_app", &json!({})).is_err());
+        assert!(tb
+            .validate("abrir_app", &json!({"app": "regedit"}))
+            .is_err());
+        assert!(tb.validate("abrir_app", &json!("calculadora")).is_err());
+        let ok = tb
+            .validate("abrir_app", &json!({"app": "Bloc de notas"}))
+            .unwrap();
+        assert_eq!(ok["app"], "bloc_de_notas");
+        let ok = tb
+            .validate("abrir_app", &json!({"app": "configuración"}))
+            .unwrap();
+        assert_eq!(ok["app"], "configuracion");
+        assert!(tb.validate("fecha_hora", &Value::Null).is_ok());
+    }
+
+    #[test]
+    fn says_date_in_spanish() {
+        let host = FakeHost::default();
+        let out = run("fecha_hora", json!({}), &host, &[]);
+        assert!(out.ok);
+        assert_eq!(out.content, "lunes 14 de diciembre de 2026, 3:05 p. m.");
+        assert_eq!(out.summary, "Son las 3:05 p. m.");
+    }
+
+    #[test]
+    fn searches_only_inside_allowed_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let allowed = dir.path().join("Descargas");
+        let outside = dir.path().join("Privado");
+        std::fs::create_dir_all(allowed.join("facturas")).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(allowed.join("facturas").join("Factura Celular.pdf"), "x").unwrap();
+        std::fs::write(allowed.join(".oculto factura.pdf"), "x").unwrap();
+        std::fs::write(outside.join("factura secreta.pdf"), "x").unwrap();
+
+        let found = search_files("factura .pdf", std::slice::from_ref(&allowed));
+        assert_eq!(found.len(), 1);
+        assert!(found[0].ends_with("Factura Celular.pdf"));
+
+        let host = FakeHost::default();
+        let folders = vec![allowed.clone()];
+        let out = run(
+            "buscar_archivos",
+            json!({"consulta": "factura", "carpeta": outside.display().to_string()}),
+            &host,
+            &folders,
+        );
+        assert!(!out.ok);
+        assert!(out.summary.contains("fuera de las carpetas permitidas"));
+    }
+
+    #[test]
+    fn opens_files_only_inside_allowed_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let allowed = dir.path().join("Documentos");
+        std::fs::create_dir_all(&allowed).unwrap();
+        let inside = allowed.join("notas.txt");
+        std::fs::write(&inside, "x").unwrap();
+        let outside = dir.path().join("secreto.txt");
+        std::fs::write(&outside, "x").unwrap();
+        let folders = vec![allowed];
+        let host = FakeHost::default();
+
+        let out = run(
+            "abrir_archivo",
+            json!({"ruta": inside.display().to_string()}),
+            &host,
+            &folders,
+        );
+        assert!(out.ok, "{}", out.summary);
+        let out = run(
+            "abrir_archivo",
+            json!({"ruta": outside.display().to_string()}),
+            &host,
+            &folders,
+        );
+        assert!(!out.ok);
+        let tricky = folders[0].join("..").join("secreto.txt");
+        let out = run(
+            "abrir_archivo",
+            json!({"ruta": tricky.display().to_string()}),
+            &host,
+            &folders,
+        );
+        assert!(!out.ok);
+        assert_eq!(host.opened.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn opens_known_apps_and_safe_urls() {
+        let host = FakeHost::default();
+        assert!(run("abrir_app", json!({"app": "calculadora"}), &host, &[]).ok);
+        assert!(
+            run(
+                "abrir_web",
+                json!({"url": "https://github.com/samuelLicht"}),
+                &host,
+                &[]
+            )
+            .ok
+        );
+        assert!(
+            !run(
+                "abrir_web",
+                json!({"url": "file:///C:/Windows"}),
+                &host,
+                &[]
+            )
+            .ok
+        );
+        assert!(
+            !run(
+                "abrir_web",
+                json!({"url": "https://a.com\" & calc"}),
+                &host,
+                &[]
+            )
+            .ok
+        );
+        assert!(
+            run(
+                "buscar_web",
+                json!({"consulta": "clima Tunja ñ"}),
+                &host,
+                &[]
+            )
+            .ok
+        );
+        let opened = host.opened.lock().unwrap();
+        assert_eq!(opened[0], OpenTarget::Program("calc.exe"));
+        assert_eq!(
+            opened[2],
+            OpenTarget::Uri("https://www.google.com/search?q=clima+Tunja+%C3%B1".into())
+        );
+        assert_eq!(opened.len(), 3);
+    }
+
+    #[test]
+    fn never_closes_protected_processes() {
+        let host = FakeHost {
+            running: vec!["chrome", "chrome"],
+            ..Default::default()
+        };
+        let out = run("cerrar_app", json!({"proceso": "Chrome.exe"}), &host, &[]);
+        assert!(out.ok);
+        assert!(out.content.contains("2 procesos"));
+        assert!(!run("cerrar_app", json!({"proceso": "explorer.exe"}), &host, &[]).ok);
+        assert!(!run("cerrar_app", json!({"proceso": "vgc"}), &host, &[]).ok);
+        assert!(!run("cerrar_app", json!({"proceso": "spotify"}), &host, &[]).ok);
+        assert_eq!(*host.killed.lock().unwrap(), vec!["chrome", "spotify"]);
+    }
+
+    #[test]
+    fn risk_levels_are_what_the_ui_expects() {
+        let tb = Toolbox::default();
+        assert_eq!(tb.get("cerrar_app").unwrap().risk, Risk::Peligrosa);
+        assert_eq!(tb.get("buscar_archivos").unwrap().risk, Risk::Lectura);
+        assert_eq!(tb.get("abrir_app").unwrap().risk, Risk::Cambio);
+    }
+}
