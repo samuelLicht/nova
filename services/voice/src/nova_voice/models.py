@@ -3,6 +3,7 @@
 Todos son gratis y de licencia abierta:
 - Whisper (MIT) en formato CTranslate2, desde Hugging Face.
 - Kokoro-82M (Apache 2.0) en ONNX, desde las versiones publicadas de kokoro-onnx.
+- Chatterbox Multilingual con el ajuste de español latino (MIT), desde Hugging Face.
 """
 
 from __future__ import annotations
@@ -36,6 +37,28 @@ KOKORO_FILES = (
         "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d",
         28_214_398,
     ),
+)
+
+
+@dataclass(frozen=True)
+class HubFile:
+    repo: str
+    revision: str
+    name: str
+    size: int
+
+
+_CHATTERBOX = ("ResembleAI/chatterbox", "5bb1f6ee58e50c3b8d408bc82a6d3740c2db6e18")
+_CHATTERBOX_ES = (
+    "ResembleAI/Chatterbox-Multilingual-es-mx-latam",
+    "27e595bf2fe7be0533ca299d9afafcde08b7cca7",
+)
+NATURAL_FILES = (
+    HubFile(*_CHATTERBOX, "ve.pt", 5_698_626),
+    HubFile(*_CHATTERBOX, "conds.pt", 107_374),
+    HubFile(*_CHATTERBOX, "grapheme_mtl_merged_expanded_v1.json", 69_989),
+    HubFile(*_CHATTERBOX_ES, "t3_es_mx_latam.safetensors", 2_143_990_280),
+    HubFile(*_CHATTERBOX_ES, "s3gen_v3.pt", 1_056_903_694),
 )
 
 # Tamaño aproximado de cada modelo de Whisper, para avisar antes de bajarlo.
@@ -75,11 +98,39 @@ class ModelStore:
             for p, f in zip(self.kokoro_paths(), KOKORO_FILES, strict=True)
         )
 
+    def natural_dir(self) -> Path:
+        return self.root / "chatterbox"
+
+    def has_natural(self) -> bool:
+        d = self.natural_dir()
+        return all(
+            (d / f.name).is_file() and (d / f.name).stat().st_size == f.size for f in NATURAL_FILES
+        )
+
+    def download_natural(self, progress: ProgressFn | None = None) -> None:
+        from huggingface_hub import hf_hub_download
+
+        target = self.natural_dir()
+        target.mkdir(parents=True, exist_ok=True)
+        for f in NATURAL_FILES:
+            path = target / f.name
+            if path.is_file() and path.stat().st_size == f.size:
+                continue
+            if progress:
+                progress(f.name, 0, f.size)
+            # Hugging Face comprueba el hash de cada archivo al bajarlo.
+            hf_hub_download(f.repo, f.name, revision=f.revision, local_dir=str(target))
+            if not path.is_file() or path.stat().st_size != f.size:
+                raise RuntimeError(f"{f.name} no quedó completo; vuelve a intentarlo")
+            if progress:
+                progress(f.name, f.size, f.size)
+
     def has_whisper(self, name: str) -> bool:
         d = self.whisper_dir(name)
         return (d / "model.bin").is_file() and (d / "config.json").is_file()
 
-    def status(self, whisper_models: list[str]) -> dict[str, object]:
+    def status(self, whisper_models: list[str], natural: bool = False) -> dict[str, object]:
+        """`natural` dice si la voz natural está instalada y elegida: solo así cuenta."""
         missing_mb = 0
         whisper = {}
         for name in whisper_models:
@@ -90,11 +141,15 @@ class ModelStore:
         kokoro = self.has_kokoro()
         if not kokoro:
             missing_mb += sum(f.size for f in KOKORO_FILES) // 1_000_000
+        natural_ready = self.has_natural()
+        if natural and not natural_ready:
+            missing_mb += sum(f.size for f in NATURAL_FILES) // 1_000_000
         return {
             "dir": str(self.root),
             "kokoro": kokoro,
             "whisper": whisper,
-            "ready": kokoro and all(whisper.values()),
+            "natural": natural_ready,
+            "ready": kokoro and all(whisper.values()) and (natural_ready or not natural),
             "missing_mb": missing_mb,
         }
 

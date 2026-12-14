@@ -25,6 +25,7 @@ import numpy as np
 
 from .audio import Microphone, Output
 from .models import ModelStore
+from .natural import installed as natural_installed
 from .tts import SAMPLE_RATE as TTS_RATE
 from .tts import VOICES, chime, speakable
 from .vad import SAMPLE_RATE, Segmenter, SegmenterConfig
@@ -40,6 +41,8 @@ Emit = Callable[[Event], None]
 WAKE_BEAM = 3
 WAKE_HEAD_SECONDS = 3.5
 PREVIEW_TEXT = "Hola, soy NOVA. Así sueno cuando te leo un recordatorio o te respondo algo."
+
+ENGINES = ("chatterbox", "kokoro")
 
 PASSIVE_SEGMENTS = SegmenterConfig(end_silence_ms=600, max_ms=12_000)
 COMMAND_SEGMENTS = SegmenterConfig(end_silence_ms=900, max_ms=20_000)
@@ -68,6 +71,8 @@ class Settings:
     wake_model: str = "base"
     stt_model: str = "large-v3-turbo"
     listen_timeout: float = 8.0
+    # chatterbox: voz natural en la GPU (con Kokoro de respaldo). kokoro: voz ligera.
+    engine: str = "kokoro"
 
     def updated(self, data: dict[str, Any]) -> Settings:
         changes: dict[str, Any] = {}
@@ -87,6 +92,8 @@ class Settings:
                 changes[key] = data[key] or None
         if isinstance(data.get("chime"), bool):
             changes["chime"] = data["chime"]
+        if data.get("engine") in ENGINES:
+            changes["engine"] = data["engine"]
         for key in ("wake_model", "stt_model"):
             if data.get(key) in {"tiny", "base", "small", "large-v3-turbo"}:
                 changes[key] = data[key]
@@ -100,7 +107,7 @@ class Components(Protocol):
     def output(self, device: str | None) -> Output: ...
     def vad(self) -> Callable[[np.ndarray], float]: ...
     def transcriber(self, model: str, prefer_gpu: bool) -> SpeechToText: ...
-    def speaker(self) -> TextToSpeech: ...
+    def speaker(self, engine: str) -> TextToSpeech: ...
     def devices(self) -> dict[str, list[str]]: ...
 
 
@@ -136,10 +143,15 @@ class RealComponents:
 
         return Transcriber(self.store.whisper_dir(model), prefer_gpu=prefer_gpu)
 
-    def speaker(self) -> TextToSpeech:
+    def speaker(self, engine: str) -> TextToSpeech:
         from .tts import Speaker
 
-        return Speaker(*self.store.kokoro_paths())
+        kokoro = Speaker(*self.store.kokoro_paths())
+        if engine != "chatterbox":
+            return kokoro
+        from .natural import NaturalSpeaker
+
+        return NaturalSpeaker(self.store.natural_dir(), kokoro, self.store.has_natural())
 
     def devices(self) -> dict[str, list[str]]:
         from .audio import list_devices
@@ -174,6 +186,7 @@ class VoiceEngine:
         self._wake_stt: SpeechToText | None = None
         self._stt: SpeechToText | None = None
         self._tts: TextToSpeech | None = None
+        self._tts_lock = threading.Lock()
         self._speak_jobs: list[_SpeakJob] = []
         self._speak_cv = threading.Condition()
         self._generation = 0
@@ -215,6 +228,9 @@ class VoiceEngine:
                 self.settings.wake_model,
                 self.settings.stt_model,
             )
+            engine_changed = old.engine != self.settings.engine
+            if engine_changed or self._tts is None:
+                self._reset_speaker()
             if models_changed:
                 self._wake_stt = None
                 self._stt = None
@@ -224,6 +240,9 @@ class VoiceEngine:
             )
         if restart:
             self.stop_listening()
+        if engine_changed:
+            # La voz natural pide sus propios modelos: la pantalla de ajustes debe saberlo.
+            self.emit(self.models_status())
         self._apply_passive()
 
     def _apply_passive(self) -> None:
@@ -320,7 +339,8 @@ class VoiceEngine:
             return {"type": "devices", "inputs": [], "outputs": [], "error": str(exc)}
 
     def models_status(self) -> Event:
-        return {"type": "models", **self.c.store.status(self._whisper_models())}
+        status = self.c.store.status(self._whisper_models(), natural=self._wants_natural())
+        return {"type": "models", **status, "natural_installed": natural_installed()}
 
     def download_models(self) -> None:
         with self._lock:
@@ -335,6 +355,40 @@ class VoiceEngine:
         self._synth.shutdown(wait=False, cancel_futures=True)
 
     # ---------- modelos ----------
+
+    def _wants_natural(self) -> bool:
+        return self.settings.engine == "chatterbox" and natural_installed()
+
+    def _reset_speaker(self) -> None:
+        with self._tts_lock:
+            close = getattr(self._tts, "close", None)
+            if close:
+                close()
+            self._tts = None
+        # Prepara la voz en segundo plano para que la primera respuesta no espere la carga.
+        self._synth.submit(self._warm_speaker)
+
+    def _speaker(self) -> TextToSpeech:
+        with self._tts_lock:
+            if self._tts is None:
+                self._tts = self.c.speaker(self.settings.engine)
+            return self._tts
+
+    def _warm_speaker(self) -> None:
+        try:
+            if self.c.store.has_kokoro():
+                tts = self._speaker()
+                warm = getattr(tts, "warm", None)
+                if warm:
+                    warm(self.settings.voice)
+                self._emit_notices(tts)
+        except Exception:  # noqa: BLE001
+            log.exception("no pude preparar la voz")
+
+    def _emit_notices(self, tts: object) -> None:
+        take = getattr(tts, "take_notices", None)
+        for notice in take() if take else []:
+            self.emit({"type": "voice_error", "kind": "voz", "message": notice})
 
     def _whisper_models(self) -> list[str]:
         return list(dict.fromkeys([self.settings.wake_model, self.settings.stt_model]))
@@ -354,6 +408,9 @@ class VoiceEngine:
             for model in self._whisper_models():
                 self.c.store.download_whisper(model, progress)
             self.c.store.download_kokoro(progress)
+            if self._wants_natural():
+                self.c.store.download_natural(progress)
+            self._reset_speaker()
             self.emit({**self.models_status(), "type": "models"})
             if self.settings.passive:
                 self.start_listening()
@@ -539,9 +596,7 @@ class VoiceEngine:
         error: str | None = None
         futures: list[Future[np.ndarray]] = []
         try:
-            if self._tts is None:
-                self._tts = self.c.speaker()
-            tts = self._tts
+            tts = self._speaker()
             speed = self.settings.speed
             futures = [self._synth.submit(tts.synthesize, c, job.voice, speed) for c in chunks]
             output = self.c.output(self.settings.output_device)
@@ -550,6 +605,7 @@ class VoiceEngine:
                     interrupted = True
                     break
                 samples = future.result()
+                self._emit_notices(tts)
                 if not output.play(samples, TTS_RATE, self._interrupt):
                     interrupted = True
                     break

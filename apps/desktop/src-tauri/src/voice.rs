@@ -86,6 +86,7 @@ fn settings(voice: &VoiceConfig) -> Value {
     json!({
         "passive": voice.passive_listening,
         "wake_phrases": voice.wake_phrases,
+        "engine": voice.tts_engine,
         "voice": voice.tts_voice,
         "speed": voice.tts_speed,
         "input_device": voice.input_device,
@@ -403,11 +404,13 @@ mod tests {
     fn settings_carry_every_voice_option() {
         let voice = VoiceConfig {
             tts_voice: "em_santa".into(),
+            tts_engine: "chatterbox".into(),
             input_device: Some("Micrófono".into()),
             ..VoiceConfig::default()
         };
         let value = settings(&voice);
         assert_eq!(value["voice"], "em_santa");
+        assert_eq!(value["engine"], "chatterbox");
         assert_eq!(value["passive"], true);
         assert_eq!(value["input_device"], "Micrófono");
         assert_eq!(value["output_device"], Value::Null);

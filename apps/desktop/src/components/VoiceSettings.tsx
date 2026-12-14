@@ -14,6 +14,11 @@ export const VOICES = [
   { id: "em_santa", label: "Santa", detail: "masculina, grave" },
 ];
 
+const ENGINES = [
+  { id: "chatterbox", label: "Natural", detail: "Chatterbox, más humana. Usa unos 3 GB de la GPU." },
+  { id: "kokoro", label: "Ligera", detail: "Kokoro, casi no gasta recursos. Mejor mientras juegas." },
+] as const;
+
 const STT_MODELS = [
   { id: "large-v3-turbo", label: "Alta precisión (large-v3-turbo, 1,6 GB)" },
   { id: "small", label: "Equilibrado (small, 0,5 GB)" },
@@ -72,6 +77,39 @@ export function VoiceSettings({ draft, update }: { draft: Config; update: (fn: (
       />
 
       <fieldset className="mt-5">
+        <legend className="mb-2 text-sm text-fg-2">Motor de voz</legend>
+        <div className="grid grid-cols-2 gap-2">
+          {ENGINES.map((engine) => (
+            <label
+              key={engine.id}
+              className={`flex cursor-pointer flex-col rounded-lg border px-3 py-2 text-sm ${
+                v.tts_engine === engine.id ? "border-accent bg-accent-soft" : "border-line bg-raised"
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="tts_engine"
+                  className="accent-[var(--color-accent)]"
+                  checked={v.tts_engine === engine.id}
+                  onChange={() => update((c) => (c.voice.tts_engine = engine.id))}
+                />
+                {engine.label}
+              </span>
+              <span className="pl-5 text-xs text-fg-3">{engine.detail}</span>
+            </label>
+          ))}
+        </div>
+        {v.tts_engine === "chatterbox" && models && !models.natural_installed && (
+          <p className="mt-2 text-xs text-warn">
+            La voz natural aún no está instalada en el motor; mientras tanto NOVA usa la ligera. Los pasos están en «Voz
+            natural» de docs/INSTALLATION.md.
+          </p>
+        )}
+        {error?.kind === "voz" && <p className="mt-2 text-xs text-warn">{error.message}</p>}
+      </fieldset>
+
+      <fieldset className="mt-5">
         <legend className="mb-2 text-sm text-fg-2">Voz de NOVA</legend>
         <div className="grid grid-cols-3 gap-2">
           {VOICES.map((voice) => (
@@ -123,6 +161,9 @@ export function VoiceSettings({ draft, update }: { draft: Config; update: (fn: (
           onChange={(e) => update((c) => (c.voice.tts_speed = Number(e.target.value)))}
           className="w-full accent-[var(--color-accent)]"
         />
+        {v.tts_engine === "chatterbox" && (
+          <span className="mt-1 block text-xs text-fg-3">La voz natural habla a su propio ritmo; esto solo cambia la ligera.</span>
+        )}
       </label>
 
       <div className="mt-5 grid grid-cols-2 gap-4">

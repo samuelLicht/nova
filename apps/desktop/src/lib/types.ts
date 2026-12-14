@@ -8,7 +8,7 @@ export interface Config {
   voice: {
     passive_listening: boolean;
     wake_phrases: string[];
-    tts_engine: string;
+    tts_engine: "chatterbox" | "kokoro";
     tts_voice: string;
     input_device: string | null;
     output_device: string | null;
@@ -145,6 +145,10 @@ export interface VoiceModels {
   dir: string;
   kokoro: boolean;
   whisper: Record<string, boolean>;
+  /** Modelos de la voz natural (Chatterbox) descargados. */
+  natural: boolean;
+  /** Chatterbox y PyTorch están instalados en el motor. */
+  natural_installed: boolean;
   ready: boolean;
   missing_mb: number;
 }

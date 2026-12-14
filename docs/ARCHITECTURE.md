@@ -74,7 +74,7 @@ micrófono ─► Silero VAD ─► frase completa
    Rust: turno de chat (Source::Voz) ─► Ollama y herramientas
                               │ respuesta final
                               ▼
-                  Kokoro (CPU) ─► audífonos
+   Chatterbox (GPU), o Kokoro (CPU) de respaldo ─► audífonos
 ```
 
 - El motor de voz y la app hablan por un WebSocket en `127.0.0.1` con el mismo
@@ -85,8 +85,17 @@ micrófono ─► Silero VAD ─► frase completa
 - La frase de activación se busca en el texto de Whisper con variantes («Ey»,
   «Oie», «Noba», «Inova»…). Se eligió así y no Vosk porque permite decir la frase y
   la orden de un tirón, funciona igual con «Hey» y «Oye», y se puede probar en CI.
-- Las respuestas por voz piden al modelo una o dos frases sin markdown. Kokoro
+- Las respuestas por voz piden al modelo una o dos frases sin markdown. La voz
   sintetiza la siguiente frase mientras suena la anterior.
+- Hay dos motores de voz. «Natural» es Chatterbox multilingüe con el ajuste de
+  español latinoamericano: el timbre se toma de una frase que Kokoro dice con la voz
+  elegida, así que no se clona la voz de ninguna persona. «Ligera» es Kokoro solo.
+  Si Chatterbox no está instalado, no hay CUDA o la GPU se queda sin memoria, el
+  motor avisa una vez y responde con Kokoro. Al pasar a «Ligera», Chatterbox suelta
+  la VRAM.
+- Chatterbox carga sus pesos desde la carpeta de modelos, fijados a una revisión
+  de Hugging Face y verificados por tamaño. El diccionario chino que su tokenizador
+  pide a internet se omite, porque NOVA solo habla español: así la carga no usa la red.
 - Si una orden hablada necesita confirmación, NOVA lo dice en voz alta y abre el
   chat: la confirmación siempre es en pantalla.
 - El atajo global usa `RegisterHotKey` de Windows (plugin de Tauri): no lee el
@@ -111,18 +120,25 @@ micrófono ─► Silero VAD ─► frase completa
 | --- | --- | --- |
 | Lenguaje | `qwen3.5:9b` en Ollama | 6,6 GB de VRAM |
 | Voz a texto | faster-whisper `large-v3-turbo` en CUDA | 1,5 GB de VRAM |
-| Texto a voz | Kokoro-82M | CPU o poca VRAM |
+| Texto a voz natural | Chatterbox multilingüe (español latinoamericano) | unos 3 GB de VRAM |
+| Texto a voz ligera | Kokoro-82M | CPU |
 | Detección de voz | Silero VAD | CPU |
 | Palabra de activación | faster-whisper `base` | 150 MB, CPU |
 
-Con 12 GB de VRAM quedan unos 4 GB libres. El modo juego descarga el modelo de
-lenguaje y el de voz a texto.
+Con 12 GB de VRAM y la voz ligera quedan unos 4 GB libres; con la voz natural
+queda poco margen mientras el modelo de lenguaje está cargado (Ollama lo suelta a
+los 5 minutos sin uso). El modo juego descarga el modelo de lenguaje y el de voz a
+texto, y lo prudente al jugar es usar la voz ligera.
 
 ## Licencias de terceros
 
 Kokoro usa `phonemizer` y `espeak-ng`, que tienen licencia GPL-3. Para usar NOVA
 en tu equipo no cambia nada; si algún día se distribuye un instalador, el motor de
 voz tiene que respetar esa licencia (o cambiar de fonemizador).
+
+Chatterbox y sus modelos tienen licencia MIT. Cada audio que genera lleva una
+marca de agua inaudible (PerTh, de Resemble AI) que permite reconocerlo como voz
+sintética; no afecta cómo suena.
 
 ## Datos
 

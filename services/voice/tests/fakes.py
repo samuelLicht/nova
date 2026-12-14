@@ -119,7 +119,8 @@ class FakeComponents:
     def transcriber(self, model: str, prefer_gpu: bool) -> FakeStt:
         return self.stt if prefer_gpu else self.wake
 
-    def speaker(self) -> FakeSpeaker:
+    def speaker(self, engine: str = "kokoro") -> FakeSpeaker:
+        self.engine = engine
         return self.tts
 
     def devices(self) -> dict[str, list[str]]:

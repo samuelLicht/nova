@@ -74,3 +74,6 @@ privadas en el reporte.
   «orden», igual que si lo hubieras escrito.
 - Con la escucha pasiva apagada, el micrófono solo se abre con el atajo o el botón.
 - El atajo global no instala ganchos de teclado.
+- La voz natural (Chatterbox) también corre en el equipo. Solo usa internet para
+  la descarga de sus modelos, que se pide desde Configuración → Voz; al cargarse no
+  consulta la red.

@@ -91,6 +91,35 @@ a `%LOCALAPPDATA%\NOVA\modelos`. Después NOVA funciona sin internet.
 Si Configuración → Voz dice que Whisper usa el procesador, falta CUDA: repite el
 paso 4 con `--extra cuda`.
 
+## Voz natural (opcional)
+
+La voz natural usa Chatterbox (licencia MIT) con su modelo de español
+latinoamericano. Suena mucho más humana que Kokoro, pero corre en la GPU: ocupa unos
+3 GB de VRAM y necesita PyTorch con CUDA. Sin ella, NOVA usa la voz ligera (Kokoro).
+Requiere Python 3.13 en el entorno del motor.
+
+1. Cierra NOVA. En `services\voice`, instala PyTorch con CUDA y luego la voz natural
+   (bajan unos 2,5 GB):
+
+   ```powershell
+   cd services\voice
+   .venv\Scripts\python -m pip install torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cu124
+   .venv\Scripts\python -m pip install -e ".[cuda,natural]" --group dev
+   cd ..\..
+   ```
+
+   Con uv: `uv sync --extra cuda --extra natural`, y después el primer comando de
+   arriba con `uv pip install` en vez de `python -m pip install`.
+
+2. Abre NOVA, ve a Configuración → Voz, elige el motor «Natural» y guarda.
+3. Pulsa «Descargar modelos». La voz natural agrega unos 3,2 GB, que se bajan una
+   sola vez a `%LOCALAPPDATA%\NOVA\modelos\chatterbox`.
+
+La primera frase tarda unos segundos más mientras se carga el modelo. El timbre
+sale de la voz de Kokoro que elijas (Dora, Alex o Santa). Si la GPU se queda sin
+memoria (por ejemplo, con un juego abierto), NOVA avisa y sigue con la voz ligera;
+para jugar conviene dejar el motor en «Ligera».
+
 ## Dónde quedan los datos
 
 `%APPDATA%\dev.samuellicht.nova\` guarda `config.toml`, `nova.db` y los registros.

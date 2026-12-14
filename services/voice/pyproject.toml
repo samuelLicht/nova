@@ -21,6 +21,14 @@ cuda = [
     "nvidia-cublas-cu12>=12.4 ; sys_platform == 'win32'",
     "nvidia-cudnn-cu12>=9.1,<10 ; sys_platform == 'win32'",
 ]
+# Voz natural (Chatterbox, licencia MIT). Usa la GPU NVIDIA.
+# En Windows, instala antes PyTorch con CUDA (ver docs/INSTALLATION.md).
+natural = [
+    # En Python 3.11 y 3.12 Chatterbox pide numpy 1, que choca con el resto.
+    "chatterbox-tts==0.1.7 ; python_full_version >= '3.13'",
+    # resemble-perth aún usa pkg_resources, que se quitó en setuptools 81.
+    "setuptools<81",
+]
 
 [dependency-groups]
 dev = [

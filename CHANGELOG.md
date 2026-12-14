@@ -46,6 +46,9 @@ proyecto usa [versionado semántico](https://semver.org/lang/es/).
 - Configuración → Voz: micrófono y salida, voz con muestra, velocidad, atajo,
   modelo para entender y descarga de los modelos (unos 2,1 GB, una sola vez).
 - Para pruebas sin micrófono: `NOVA_FAKE_MIC` y `NOVA_FAKE_SPEAKER`.
+- Voz natural opcional con Chatterbox (MIT) en español latinoamericano, en la GPU.
+  Se elige en Configuración → Voz («Natural» o «Ligera»), sus modelos se descargan
+  desde la app y, si falla o falta memoria, NOVA sigue con Kokoro y lo avisa.
 
 ### Cambiado
 

@@ -157,3 +157,21 @@ def test_status_and_devices(tmp_path: Path) -> None:
     assert voice.models_status()["ready"] is True
     assert voice.devices()["outputs"] == ["Audífonos"]
     assert voice.snapshot()["state"] == "apagado"
+
+
+def test_switching_voice_engine_rebuilds_the_speaker(tmp_path: Path) -> None:
+    comps = FakeComponents(tmp_path)
+    voice, _ = engine(comps)
+    voice.configure({"passive": False, "engine": "chatterbox"})
+    deadline = time.time() + 2
+    while getattr(comps, "engine", None) != "chatterbox" and time.time() < deadline:
+        time.sleep(0.01)
+    assert comps.engine == "chatterbox"
+    voice.configure({"engine": "kokoro"})
+    deadline = time.time() + 2
+    while comps.engine != "kokoro" and time.time() < deadline:
+        time.sleep(0.01)
+    assert comps.engine == "kokoro"
+    voice.configure({"engine": "piper"})
+    assert voice.settings.engine == "kokoro"
+    voice.shutdown()

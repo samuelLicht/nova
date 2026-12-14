@@ -76,6 +76,11 @@ Antes: descarga los modelos en Configuración → Voz y ponte los audífonos.
     atajo sigue funcionando.
 11. Con Ollama, Whisper y Kokoro cargados, el Administrador de tareas muestra unos
     8-9 GB de VRAM en uso.
+12. Con la voz natural instalada (ver INSTALLATION.md), elige el motor «Natural»,
+    guarda y descarga sus modelos. Pulsa ▶ junto a Alex: tras unos segundos suena la
+    voz natural en español latino. La VRAM sube unos 3 GB.
+13. Cambia a «Ligera» y guarda: la siguiente muestra suena con Kokoro al instante y
+    la VRAM de Chatterbox se libera.
 
 Sin micrófono (en CI o en un equipo sin audio) se puede probar con archivos:
 `NOVA_FAKE_MIC=orden.wav` usa un WAV de 16 bits como micrófono y

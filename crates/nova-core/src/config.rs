@@ -67,6 +67,7 @@ impl Default for AppearanceConfig {
 pub struct VoiceConfig {
     pub passive_listening: bool,
     pub wake_phrases: Vec<String>,
+    /// «chatterbox» (voz natural en la GPU) o «kokoro» (voz ligera).
     pub tts_engine: String,
     pub tts_voice: String,
     /// Velocidad de la voz: 1.0 es normal.
@@ -87,6 +88,7 @@ pub struct VoiceConfig {
 }
 
 pub const VOICES: &[&str] = &["ef_dora", "em_alex", "em_santa"];
+pub const TTS_ENGINES: &[&str] = &["chatterbox", "kokoro"];
 pub const WHISPER_MODELS: &[&str] = &["tiny", "base", "small", "large-v3-turbo"];
 
 impl Default for VoiceConfig {
@@ -215,6 +217,12 @@ impl Config {
             return Err(NovaError::Config(format!(
                 "la voz «{}» no existe",
                 self.voice.tts_voice
+            )));
+        }
+        if !TTS_ENGINES.contains(&self.voice.tts_engine.as_str()) {
+            return Err(NovaError::Config(format!(
+                "el motor de voz «{}» no existe",
+                self.voice.tts_engine
             )));
         }
         if !(0.6..=1.6).contains(&self.voice.tts_speed) {
@@ -364,8 +372,9 @@ mod tests {
         config.voice.wake_phrases = vec!["  ".into()];
         assert!(config.validate().is_err());
 
-        let bad_voice: [fn(&mut VoiceConfig); 5] = [
+        let bad_voice: [fn(&mut VoiceConfig); 6] = [
             |v| v.tts_voice = "af_heart".into(),
+            |v| v.tts_engine = "piper".into(),
             |v| v.tts_speed = 3.0,
             |v| v.stt_model = "large-v9".into(),
             |v| v.wake_model = String::new(),

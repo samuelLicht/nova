@@ -38,6 +38,9 @@
 - [x] Estados del núcleo
 - [x] Volumen del sistema
 - [x] Configuración → Voz
+- [x] Abrir audífonos USB por WASAPI, MME o DirectSound, con cambio de frecuencia
+- [x] Voz natural con Chatterbox (español latinoamericano) y Kokoro de respaldo
+- [ ] Probar la voz natural en la GPU de Samuel
 - [ ] Probar en Windows 11 con micrófono y audífonos (lo hace Samuel)
 
 ## Más adelante
