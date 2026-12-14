@@ -261,7 +261,12 @@ impl Ollama {
             .post(format!("{}/api/chat", self.base))
             .send_json(body)
             .map_err(|e| match e {
-                ureq::Error::Io(_) | ureq::Error::ConnectionFailed | ureq::Error::HostNotFound => {
+                // En Windows, conectar a un puerto cerrado tarda unos dos segundos
+                // y puede terminar como tiempo de conexión agotado.
+                ureq::Error::Io(_)
+                | ureq::Error::ConnectionFailed
+                | ureq::Error::HostNotFound
+                | ureq::Error::Timeout(ureq::Timeout::Connect | ureq::Timeout::Resolve) => {
                     NovaError::OllamaUnavailable
                 }
                 other => NovaError::Llm(other.to_string()),
