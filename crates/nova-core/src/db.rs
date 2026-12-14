@@ -1,0 +1,201 @@
+//! Base de datos local (SQLite).
+//!
+//! Las migraciones se aplican en orden y quedan registradas en
+//! `schema_migrations`, así la base se actualiza sola entre versiones.
+
+use std::path::Path;
+use std::sync::Mutex;
+
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::Serialize;
+
+use crate::error::Result;
+
+pub const DB_FILE: &str = "nova.db";
+
+/// Migraciones en orden. Nunca se edita una ya publicada: se agrega otra.
+const MIGRATIONS: &[(i64, &str)] = &[(
+    1,
+    "CREATE TABLE action_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        created_at TEXT NOT NULL,
+        source TEXT NOT NULL,
+        action TEXT NOT NULL,
+        params TEXT NOT NULL DEFAULT '{}',
+        status TEXT NOT NULL CHECK (status IN ('ok', 'error', 'cancelada', 'pendiente')),
+        detail TEXT
+    );
+    CREATE INDEX idx_action_log_created ON action_log(created_at DESC);",
+)];
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct ActionEntry {
+    pub id: i64,
+    pub created_at: String,
+    pub source: String,
+    pub action: String,
+    pub params: serde_json::Value,
+    pub status: String,
+    pub detail: Option<String>,
+}
+
+pub struct Database {
+    conn: Mutex<Connection>,
+}
+
+impl Database {
+    pub fn open(dir: &Path) -> Result<Self> {
+        std::fs::create_dir_all(dir)?;
+        let conn = Connection::open(dir.join(DB_FILE))?;
+        Self::init(conn)
+    }
+
+    pub fn open_in_memory() -> Result<Self> {
+        Self::init(Connection::open_in_memory()?)
+    }
+
+    fn init(conn: Connection) -> Result<Self> {
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        conn.pragma_update(None, "foreign_keys", "ON")?;
+        conn.pragma_update(None, "busy_timeout", 5000)?;
+        let db = Self {
+            conn: Mutex::new(conn),
+        };
+        db.migrate()?;
+        Ok(db)
+    }
+
+    fn migrate(&self) -> Result<()> {
+        let mut conn = self.conn.lock().expect("bloqueo de la base de datos");
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS schema_migrations (
+                version INTEGER PRIMARY KEY,
+                applied_at TEXT NOT NULL
+            );",
+        )?;
+        let current: i64 = conn.query_row(
+            "SELECT COALESCE(MAX(version), 0) FROM schema_migrations",
+            [],
+            |row| row.get(0),
+        )?;
+        for (version, sql) in MIGRATIONS.iter().filter(|(v, _)| *v > current) {
+            let tx = conn.transaction()?;
+            tx.execute_batch(sql)?;
+            tx.execute(
+                "INSERT INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
+                params![version, now()],
+            )?;
+            tx.commit()?;
+        }
+        Ok(())
+    }
+
+    pub fn schema_version(&self) -> Result<i64> {
+        let conn = self.conn.lock().expect("bloqueo de la base de datos");
+        Ok(conn.query_row(
+            "SELECT COALESCE(MAX(version), 0) FROM schema_migrations",
+            [],
+            |row| row.get(0),
+        )?)
+    }
+
+    /// Registra una acción en el historial y devuelve su id.
+    pub fn log_action(
+        &self,
+        source: &str,
+        action: &str,
+        params: &serde_json::Value,
+        status: &str,
+        detail: Option<&str>,
+    ) -> Result<i64> {
+        let conn = self.conn.lock().expect("bloqueo de la base de datos");
+        conn.execute(
+            "INSERT INTO action_log (created_at, source, action, params, status, detail)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![now(), source, action, params.to_string(), status, detail],
+        )?;
+        Ok(conn.last_insert_rowid())
+    }
+
+    pub fn recent_actions(&self, limit: u32) -> Result<Vec<ActionEntry>> {
+        let conn = self.conn.lock().expect("bloqueo de la base de datos");
+        let mut stmt = conn.prepare(
+            "SELECT id, created_at, source, action, params, status, detail
+             FROM action_log ORDER BY id DESC LIMIT ?1",
+        )?;
+        let rows = stmt.query_map([limit], |row| {
+            let params: String = row.get(4)?;
+            Ok(ActionEntry {
+                id: row.get(0)?,
+                created_at: row.get(1)?,
+                source: row.get(2)?,
+                action: row.get(3)?,
+                params: serde_json::from_str(&params).unwrap_or(serde_json::Value::Null),
+                status: row.get(5)?,
+                detail: row.get(6)?,
+            })
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    pub fn journal_mode(&self) -> Result<String> {
+        let conn = self.conn.lock().expect("bloqueo de la base de datos");
+        Ok(conn
+            .query_row("PRAGMA journal_mode", [], |row| row.get::<_, String>(0))
+            .optional()?
+            .unwrap_or_default())
+    }
+}
+
+fn now() -> String {
+    chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn migrations_apply_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Database::open(dir.path()).unwrap();
+        assert_eq!(db.schema_version().unwrap(), MIGRATIONS.len() as i64);
+        assert_eq!(db.journal_mode().unwrap(), "wal");
+        drop(db);
+        // Abrir otra vez no vuelve a aplicar nada.
+        let db = Database::open(dir.path()).unwrap();
+        assert_eq!(db.schema_version().unwrap(), MIGRATIONS.len() as i64);
+    }
+
+    #[test]
+    fn logs_and_reads_actions() {
+        let db = Database::open_in_memory().unwrap();
+        let first = db
+            .log_action("sistema", "iniciar", &json!({}), "ok", None)
+            .unwrap();
+        let second = db
+            .log_action(
+                "usuario",
+                "abrir_app",
+                &json!({"app": "Spotify"}),
+                "error",
+                Some("no encontrada"),
+            )
+            .unwrap();
+        let actions = db.recent_actions(10).unwrap();
+        assert_eq!(actions.len(), 2);
+        assert_eq!(actions[0].id, second);
+        assert_eq!(actions[0].params["app"], "Spotify");
+        assert_eq!(actions[0].detail.as_deref(), Some("no encontrada"));
+        assert_eq!(actions[1].id, first);
+    }
+
+    #[test]
+    fn rejects_unknown_status() {
+        let db = Database::open_in_memory().unwrap();
+        assert!(db
+            .log_action("sistema", "x", &json!({}), "inventado", None)
+            .is_err());
+    }
+}

@@ -1,0 +1,319 @@
+//! Configuración persistente de NOVA.
+//!
+//! Se guarda como TOML en la carpeta de datos de la aplicación. Cualquier
+//! campo que falte en el archivo toma su valor por defecto, así un archivo
+//! de una versión anterior sigue funcionando.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::{NovaError, Result};
+
+pub const CONFIG_FILE: &str = "config.toml";
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub user: UserConfig,
+    pub appearance: AppearanceConfig,
+    pub voice: VoiceConfig,
+    pub ai: AiConfig,
+    pub permissions: PermissionsConfig,
+    pub performance: PerformanceConfig,
+    pub startup: StartupConfig,
+    pub engine: EngineConfig,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UserConfig {
+    pub name: String,
+    pub nickname: String,
+    pub timezone: String,
+}
+
+impl Default for UserConfig {
+    fn default() -> Self {
+        Self {
+            name: "Samuel".into(),
+            nickname: "Sam".into(),
+            timezone: "America/Bogota".into(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppearanceConfig {
+    /// Color de acento en formato `#RRGGBB`.
+    pub accent: String,
+    /// `None` sigue la preferencia del sistema operativo.
+    pub reduce_motion: Option<bool>,
+}
+
+impl Default for AppearanceConfig {
+    fn default() -> Self {
+        Self {
+            accent: "#D0213B".into(),
+            reduce_motion: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VoiceConfig {
+    pub passive_listening: bool,
+    pub wake_phrases: Vec<String>,
+    pub tts_engine: String,
+    pub tts_voice: String,
+    pub input_device: Option<String>,
+    pub output_device: Option<String>,
+    pub activation_sound: bool,
+}
+
+impl Default for VoiceConfig {
+    fn default() -> Self {
+        Self {
+            passive_listening: true,
+            wake_phrases: vec!["hey nova".into(), "oye nova".into()],
+            tts_engine: "kokoro".into(),
+            tts_voice: "ef_dora".into(),
+            input_device: None,
+            output_device: None,
+            activation_sound: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AiConfig {
+    pub ollama_url: String,
+    /// Vacío significa "elegir según el hardware".
+    pub model: String,
+    /// Segundos que el modelo queda cargado después de usarlo.
+    pub keep_alive_secs: u32,
+}
+
+impl Default for AiConfig {
+    fn default() -> Self {
+        Self {
+            ollama_url: "http://127.0.0.1:11434".into(),
+            model: String::new(),
+            keep_alive_secs: 300,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct PermissionsConfig {
+    /// Carpetas a las que NOVA puede acceder. Fuera de ellas no lee ni escribe.
+    pub allowed_folders: Vec<PathBuf>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum PerformanceProfile {
+    Bajo,
+    #[default]
+    Equilibrado,
+    Rendimiento,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct PerformanceConfig {
+    pub profile: PerformanceProfile,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct StartupConfig {
+    pub autostart: bool,
+    pub start_minimized: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct EngineConfig {
+    /// Ejecutable de Python del servicio local. Vacío: se busca solo.
+    pub python_path: Option<PathBuf>,
+}
+
+impl Config {
+    /// Lee la configuración. Si el archivo no existe devuelve los valores
+    /// por defecto sin crear nada.
+    pub fn load(dir: &Path) -> Result<Self> {
+        let path = dir.join(CONFIG_FILE);
+        if !path.exists() {
+            return Ok(Self::default());
+        }
+        let text = fs::read_to_string(&path)?;
+        let config: Self = toml::from_str(&text).map_err(|e| NovaError::Config(e.to_string()))?;
+        config.validate()?;
+        Ok(config)
+    }
+
+    /// Guarda la configuración de forma atómica: escribe un temporal y lo renombra.
+    pub fn save(&self, dir: &Path) -> Result<()> {
+        self.validate()?;
+        fs::create_dir_all(dir)?;
+        let text = toml::to_string_pretty(self).map_err(|e| NovaError::Config(e.to_string()))?;
+        let tmp = dir.join(format!("{CONFIG_FILE}.tmp"));
+        fs::write(&tmp, text)?;
+        fs::rename(&tmp, dir.join(CONFIG_FILE))?;
+        Ok(())
+    }
+
+    pub fn validate(&self) -> Result<()> {
+        if !is_hex_color(&self.appearance.accent) {
+            return Err(NovaError::Config(format!(
+                "el color de acento «{}» no tiene el formato #RRGGBB",
+                self.appearance.accent
+            )));
+        }
+        if self.user.nickname.trim().is_empty() {
+            return Err(NovaError::Config("el apodo no puede estar vacío".into()));
+        }
+        if self.voice.wake_phrases.iter().all(|p| p.trim().is_empty()) {
+            return Err(NovaError::Config(
+                "debe haber al menos una frase de activación".into(),
+            ));
+        }
+        for folder in &self.permissions.allowed_folders {
+            if !folder.is_absolute() {
+                return Err(NovaError::Config(format!(
+                    "la carpeta «{}» debe ser una ruta completa",
+                    folder.display()
+                )));
+            }
+        }
+        if !self.ai.ollama_url.starts_with("http://127.0.0.1")
+            && !self.ai.ollama_url.starts_with("http://localhost")
+        {
+            return Err(NovaError::Config(
+                "Ollama debe estar en este mismo equipo (127.0.0.1 o localhost)".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Carpetas por defecto a partir de la carpeta personal del usuario.
+    pub fn default_folders(home: &Path) -> Vec<PathBuf> {
+        ["Desktop", "Downloads", "Documents"]
+            .iter()
+            .map(|name| home.join(name))
+            .collect()
+    }
+}
+
+/// ¿Está `path` dentro de alguna carpeta permitida?
+///
+/// Compara rutas ya normalizadas, así `..` no sirve para salir de la carpeta.
+pub fn is_path_allowed(path: &Path, allowed: &[PathBuf]) -> bool {
+    let Ok(target) = path.canonicalize() else {
+        return false;
+    };
+    allowed.iter().any(|root| {
+        root.canonicalize()
+            .map(|root| target.starts_with(root))
+            .unwrap_or(false)
+    })
+}
+
+fn is_hex_color(value: &str) -> bool {
+    value.len() == 7 && value.starts_with('#') && value[1..].chars().all(|c| c.is_ascii_hexdigit())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_are_valid() {
+        let config = Config::default();
+        assert!(config.validate().is_ok());
+        assert_eq!(config.user.nickname, "Sam");
+        assert_eq!(config.user.timezone, "America/Bogota");
+        assert_eq!(config.voice.wake_phrases, vec!["hey nova", "oye nova"]);
+    }
+
+    #[test]
+    fn missing_file_gives_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(Config::load(dir.path()).unwrap(), Config::default());
+    }
+
+    #[test]
+    fn save_and_load_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = Config::default();
+        config.appearance.accent = "#7A0F1F".into();
+        config.performance.profile = PerformanceProfile::Bajo;
+        config.save(dir.path()).unwrap();
+        assert_eq!(Config::load(dir.path()).unwrap(), config);
+        assert!(!dir.path().join("config.toml.tmp").exists());
+    }
+
+    #[test]
+    fn partial_file_fills_missing_fields() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join(CONFIG_FILE),
+            "[user]\nnickname = \"Samu\"\n",
+        )
+        .unwrap();
+        let config = Config::load(dir.path()).unwrap();
+        assert_eq!(config.user.nickname, "Samu");
+        assert_eq!(config.user.name, "Samuel");
+        assert_eq!(config.voice.tts_engine, "kokoro");
+    }
+
+    #[test]
+    fn rejects_bad_values() {
+        let mut config = Config::default();
+        config.appearance.accent = "rojo".into();
+        assert!(config.validate().is_err());
+
+        let mut config = Config::default();
+        config.permissions.allowed_folders = vec![PathBuf::from("relativa")];
+        assert!(config.validate().is_err());
+
+        let mut config = Config::default();
+        config.ai.ollama_url = "http://192.168.1.10:11434".into();
+        assert!(config.validate().is_err());
+
+        let mut config = Config::default();
+        config.voice.wake_phrases = vec!["  ".into()];
+        assert!(config.validate().is_err());
+    }
+
+    #[test]
+    fn path_guard_blocks_escapes() {
+        let root = tempfile::tempdir().unwrap();
+        let allowed_dir = root.path().join("permitida");
+        let other_dir = root.path().join("otra");
+        fs::create_dir_all(&allowed_dir).unwrap();
+        fs::create_dir_all(&other_dir).unwrap();
+        let inside = allowed_dir.join("nota.txt");
+        let outside = other_dir.join("secreto.txt");
+        fs::write(&inside, "a").unwrap();
+        fs::write(&outside, "b").unwrap();
+        let allowed = vec![allowed_dir.clone()];
+
+        assert!(is_path_allowed(&inside, &allowed));
+        assert!(!is_path_allowed(&outside, &allowed));
+        assert!(!is_path_allowed(
+            &allowed_dir.join("..").join("otra").join("secreto.txt"),
+            &allowed
+        ));
+        assert!(!is_path_allowed(
+            &allowed_dir.join("no-existe.txt"),
+            &allowed
+        ));
+    }
+}
