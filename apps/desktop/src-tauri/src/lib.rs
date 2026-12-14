@@ -1,0 +1,83 @@
+mod commands;
+mod state;
+mod tray;
+
+use nova_core::config::Config;
+use nova_core::db::Database;
+use serde_json::json;
+use tauri::{AppHandle, Manager, WindowEvent};
+use tauri_plugin_autostart::MacosLauncher;
+
+use crate::state::AppState;
+
+/// Argumento con el que Windows abre NOVA al iniciar sesión.
+const MINIMIZED_ARG: &str = "--minimized";
+
+pub fn show_main_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        // Una sola instancia: abrir NOVA otra vez solo muestra la ventana.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            show_main_window(app);
+        }))
+        .plugin(
+            tauri_plugin_log::Builder::new()
+                .level(log::LevelFilter::Info)
+                .build(),
+        )
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            Some(vec![MINIMIZED_ARG]),
+        ))
+        .setup(|app| {
+            let data_dir = app.path().app_data_dir()?;
+            let mut config = Config::load(&data_dir).unwrap_or_else(|err| {
+                log::warn!("configuración inválida, uso la de fábrica: {err}");
+                Config::default()
+            });
+            if config.permissions.allowed_folders.is_empty() {
+                let home = app.path().home_dir()?;
+                config.permissions.allowed_folders = Config::default_folders(&home);
+                config.save(&data_dir)?;
+            }
+            let db = Database::open(&data_dir)?;
+            db.log_action("sistema", "iniciar_nova", &json!({}), "ok", None)?;
+
+            let start_minimized =
+                config.startup.start_minimized || std::env::args().any(|arg| arg == MINIMIZED_ARG);
+            app.manage(AppState::new(data_dir, state::service_root(), config, db));
+
+            tray::create(app.handle())?;
+            if !start_minimized {
+                show_main_window(app.handle());
+            }
+            state::start_engine(app.handle().clone());
+            Ok(())
+        })
+        // Cerrar la ventana la esconde en la bandeja; NOVA sigue en segundo plano.
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let _ = window.hide();
+                api.prevent_close();
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::get_config,
+            commands::save_config,
+            commands::default_folders,
+            commands::get_hardware,
+            commands::get_live_stats,
+            commands::get_engine_status,
+            commands::restart_engine,
+            commands::get_actions,
+        ])
+        .run(tauri::generate_context!())
+        .expect("no se pudo iniciar NOVA");
+}
