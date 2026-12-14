@@ -14,7 +14,13 @@ export interface Config {
     output_device: string | null;
     activation_sound: boolean;
   };
-  ai: { ollama_url: string; model: string; keep_alive_secs: number };
+  ai: {
+    ollama_url: string;
+    model: string;
+    keep_alive_secs: number;
+    think: boolean;
+    context_tokens: number;
+  };
   permissions: { allowed_folders: string[] };
   performance: { profile: PerformanceProfile };
   startup: { autostart: boolean; start_minimized: boolean };
@@ -71,3 +77,50 @@ export interface ActionEntry {
   status: "ok" | "error" | "cancelada" | "pendiente";
   detail: string | null;
 }
+
+export type Risk = "lectura" | "cambio" | "peligrosa";
+
+export interface ToolCall {
+  function: { name: string; arguments: unknown };
+}
+
+export interface Conversation {
+  id: number;
+  title: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StoredMessage {
+  id: number;
+  role: "user" | "assistant" | "tool";
+  content: string;
+  tool_calls: ToolCall[];
+  tool_name: string | null;
+  created_at: string;
+}
+
+export interface LlmStatus {
+  available: boolean;
+  version: string | null;
+  model: string;
+  model_ready: boolean;
+  models: string[];
+}
+
+export type ChatEvent =
+  | { type: "start"; conversation_id: number; title: string }
+  | { type: "delta"; text: string }
+  | { type: "round" }
+  | {
+      type: "tool_start";
+      id: string;
+      name: string;
+      label: string;
+      args: unknown;
+      risk: Risk;
+      needs_confirmation: boolean;
+    }
+  | { type: "tool_result"; id: string; ok: boolean; summary: string }
+  | { type: "done"; content: string; stopped: boolean }
+  | { type: "error"; kind: "sin_ollama" | "sin_modelo" | "otro"; message: string };

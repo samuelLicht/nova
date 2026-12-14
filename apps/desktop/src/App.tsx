@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { TopBar } from "./components/TopBar";
 import { api } from "./lib/api";
 import { accentPalette } from "./lib/color";
+import { Chat } from "./pages/Chat";
 import { History } from "./pages/History";
 import { Home } from "./pages/Home";
 import { Performance } from "./pages/Performance";
@@ -14,6 +15,8 @@ function Page({ page }: { page: PageId }) {
   switch (page) {
     case "inicio":
       return <Home />;
+    case "chat":
+      return <Chat />;
     case "rendimiento":
       return <Performance />;
     case "historial":

@@ -2,7 +2,6 @@ import { NAV } from "../components/TopBar";
 import type { PageId } from "../store/app";
 
 const PLANS: Partial<Record<PageId, { phase: number; text: string }>> = {
-  chat: { phase: 2, text: "Conversación con Qwen3.5 en tu GPU, con respuestas en vivo e historial." },
   agenda: { phase: 4, text: "Eventos en lenguaje natural, conflictos de horario y sincronización con Google Calendar." },
   recordatorios: { phase: 4, text: "Recordatorios únicos y recurrentes, con posponer y avisos al celular." },
   memoria: { phase: 5, text: "Lo que quieras que recuerde, con búsqueda por significado. Lo puedes ver, editar, exportar y borrar." },

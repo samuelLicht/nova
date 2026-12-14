@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { RotateCw } from "lucide-react";
+import { MessageSquare, RotateCw } from "lucide-react";
 import { Core } from "../components/Core";
 import { EngineBadge } from "../components/EngineBadge";
 import { Panel } from "../components/Panel";
@@ -20,6 +20,7 @@ export function Home() {
   const engine = useApp((s) => s.engine);
   const hardware = useApp((s) => s.hardware);
   const restartEngine = useApp((s) => s.restartEngine);
+  const setPage = useApp((s) => s.setPage);
   const now = useNow();
   const tz = config?.user.timezone ?? "America/Bogota";
   const gpu = hardware?.gpus[0];
@@ -33,8 +34,16 @@ export function Home() {
             {greeting(now, tz)}, {config?.user.nickname ?? "Sam"}.
           </h1>
           <p className="mt-3 max-w-md text-fg-2">
-            Estoy en segundo plano. Muy pronto vas a poder despertarme con «Hey Nova».
+            Estoy en segundo plano. Ya puedes escribirme; muy pronto también vas a poder despertarme con «Hey Nova».
           </p>
+          <button
+            type="button"
+            onClick={() => setPage("chat")}
+            className="mt-5 flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:brightness-110"
+          >
+            <MessageSquare size={16} strokeWidth={1.9} />
+            Escribirle a NOVA
+          </button>
         </div>
         <div className="flex justify-center pr-10">
           <Core size={320} state={engine.state === "fallo" ? "error" : "inactivo"} />

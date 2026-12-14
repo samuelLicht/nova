@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Panel } from "../components/Panel";
 import { api } from "../lib/api";
+import { argsPreview, TOOL_LABELS } from "../lib/chat";
 import type { ActionEntry } from "../lib/types";
 
 const STATUS_LABEL: Record<ActionEntry["status"], string> = {
@@ -14,6 +15,7 @@ const ACTION_LABEL: Record<string, string> = {
   iniciar_nova: "NOVA se inició",
   iniciar_motor: "Arranque del motor local",
   guardar_configuracion: "Configuración guardada",
+  ...TOOL_LABELS,
 };
 
 const timeFormat = new Intl.DateTimeFormat("es-CO", {
@@ -55,6 +57,7 @@ export function History() {
                   <td className="py-2.5 pr-4 whitespace-nowrap text-fg-2">{timeFormat.format(new Date(a.created_at))}</td>
                   <td className="py-2.5 pr-4">
                     {ACTION_LABEL[a.action] ?? a.action}
+                    {argsPreview(a.params) && <span className="text-fg-3"> · {argsPreview(a.params)}</span>}
                     {a.detail && <span className="mt-0.5 block text-xs text-fg-3">{a.detail}</span>}
                   </td>
                   <td className="py-2.5 pr-4 text-fg-2 capitalize">{a.source}</td>

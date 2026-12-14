@@ -23,6 +23,7 @@ const inputClass =
 
 export function Settings() {
   const saved = useApp((s) => s.config);
+  const recommended = useApp((s) => s.hardware?.recommendation.llm_model);
   const saveConfig = useApp((s) => s.saveConfig);
   const [draft, setDraft] = useState<Config | null>(saved);
   const [phrase, setPhrase] = useState("");
@@ -224,6 +225,31 @@ export function Settings() {
           <button type="button" onClick={addFolder} className="rounded-lg border border-line px-3 text-fg-2 hover:text-fg" aria-label="Agregar carpeta">
             <FolderPlus size={16} />
           </button>
+        </div>
+      </Panel>
+
+      <Panel title="Modelo de IA">
+        <label className="block text-sm">
+          <span className="mb-1.5 block text-fg-3">Modelo de Ollama</span>
+          <input
+            className={inputClass}
+            value={draft.ai.model}
+            placeholder={`Automático: ${recommended ?? "según tu equipo"}`}
+            spellCheck={false}
+            onChange={(e) => update((c) => (c.ai.model = e.target.value.trim()))}
+          />
+        </label>
+        <p className="mt-2 text-xs text-fg-3">
+          Déjalo vacío para usar el recomendado para tu equipo. Si pones otro, descárgalo antes con{" "}
+          <code className="font-mono">ollama pull</code>.
+        </p>
+        <div className="mt-4">
+          <Toggle
+            label="Pensar antes de responder"
+            description="Razona paso a paso antes de contestar. Algunas respuestas mejoran, pero tarda bastante más."
+            checked={draft.ai.think}
+            onChange={(v) => update((c) => (c.ai.think = v))}
+          />
         </div>
       </Panel>
 

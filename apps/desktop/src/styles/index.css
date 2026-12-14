@@ -90,6 +90,28 @@ textarea {
   transform-origin: center;
 }
 
+/* Íconos de carga del chat */
+.nova-spin-icon {
+  animation: nova-spin 1s linear infinite;
+}
+
+/* Cursor mientras NOVA escribe */
+@keyframes nova-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.nova-caret {
+  display: inline-block;
+  width: 0.5rem;
+  height: 1rem;
+  border-radius: 2px;
+  background: var(--color-accent-text);
+  vertical-align: text-bottom;
+  animation: nova-blink 1s steps(1) infinite;
+}
+
 .reduce-motion *,
 .reduce-motion *::before,
 .reduce-motion *::after {
@@ -104,4 +126,9 @@ textarea {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* El cuadro del chat ya marca el foco con su borde */
+#chat-input:focus-visible {
+  outline: none;
 }
