@@ -101,6 +101,7 @@ pub fn start(app: AppHandle) {
 }
 
 fn tick(app: &AppHandle) {
+    crate::smart::tick(app);
     let state = app.state::<AppState>();
     let now = now();
     let agenda = agenda(&state);
@@ -138,9 +139,21 @@ fn tick(app: &AppHandle) {
 /// Notificación, voz y registro de un aviso.
 fn deliver(app: &AppHandle, title: &str, text: &str) {
     let state = app.state::<AppState>();
-    let config = state.config.lock().unwrap().agenda.clone();
     let now = now();
-    let quiet = config.is_quiet(now.hour() * 60 + now.minute());
+    let quiet = state
+        .config
+        .lock()
+        .unwrap()
+        .agenda
+        .is_quiet(now.hour() * 60 + now.minute());
+    notify(app, title, text, !quiet, "aviso");
+}
+
+/// Muestra una notificación (si están activas), la dice en voz alta si
+/// `speak` y la voz de avisos está activa, y la anota en el historial.
+pub fn notify(app: &AppHandle, title: &str, text: &str, speak: bool, kind: &str) {
+    let state = app.state::<AppState>();
+    let config = state.config.lock().unwrap().agenda.clone();
     if config.notify {
         let shown = app
             .notification()
@@ -152,15 +165,16 @@ fn deliver(app: &AppHandle, title: &str, text: &str) {
             log::warn!("no pude mostrar la notificación: {e}");
         }
     }
-    if config.speak_alerts && !quiet {
+    let spoken = speak && config.speak_alerts;
+    if spoken {
         // En voz, sin las viñetas del resumen.
-        let spoken = text.replace("\n- ", ". ").replace('\n', " ");
-        crate::voice::say(app, &spoken);
+        let words = text.replace("\n- ", ". ").replace('\n', " ");
+        crate::voice::say(app, &words);
     }
     let _ = state.db.log_action(
         "nova",
-        "aviso",
-        &json!({ "titulo": title, "texto": text, "silencio": quiet }),
+        kind,
+        &json!({ "titulo": title, "texto": text, "en_voz": spoken }),
         "ok",
         None,
     );

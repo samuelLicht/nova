@@ -50,6 +50,11 @@ NOVA tiene tres piezas que corren en el mismo equipo.
 | `actions` | Herramientas de la fase 4: agenda, recordatorios, tareas, multimedia, carpetas, proyectos, notas y ordenar archivos. |
 | `secrets` | Secretos en el Administrador de credenciales de Windows (`NOVA/<clave>`). |
 | `google` | OAuth de escritorio (loopback + PKCE), cliente de Google Calendar y subida de la cola. |
+| `memory` | Recuerdos en SQLite (migración 4) con su vector. Búsqueda híbrida: palabras y coseno con embeddings de Ollama (`/api/embed`). Con 12 recuerdos o menos pasan todos al modelo. |
+| `routines` | Rutinas: pasos validados como si los pidiera el modelo, horario y días, y ejecución. |
+| `proactive` | Reglas de iniciativa con plantillas (sin el modelo), filtro y registro de intervenciones. |
+| `smart_tools` | Herramientas de memoria y rutinas para el chat. |
+| `presence` | Segundos sin tocar teclado ni ratón (`GetLastInputInfo`), para la regla de descanso. |
 | `agent` | Un turno completo: guarda el mensaje, habla con el modelo, ejecuta herramientas (hasta 6 rondas), pide confirmación en las peligrosas y emite eventos a la ventana. |
 
 ## Un turno de chat
@@ -80,6 +85,23 @@ minuto o al momento de un cambio. Sin internet se detiene en el primer error y
 lo intenta después; un cambio que falla 20 veces se deja. Los recordatorios se
 suben como eventos de 15 minutos marcados como libres, con aviso emergente, para
 que el celular avise.
+
+## Memoria, rutinas e iniciativa
+
+En cada turno, la app pasa al mensaje de sistema hasta 8 recuerdos: todos si son
+pocos, o los más parecidos al mensaje si hay muchos (siempre con hasta 3 de tipo
+personal). El parecido mezcla palabras en común y la similitud de los vectores
+de `qwen3-embedding:0.6b`, que Ollama carga un momento y suelta a los 2 minutos.
+Si el modelo no está descargado, se busca solo por palabras. Los recuerdos nuevos
+se indexan en un hilo aparte cada minuto.
+
+El hilo de la agenda también corre las rutinas programadas (hasta 30 minutos
+tarde si el PC estaba apagado, una vez por día) y revisa las reglas de
+iniciativa. Cada regla arma su mensaje con una plantilla. Antes de hablar pasa
+por el filtro: nivel de iniciativa, prioridad baja, modo juego, modo
+concentración, máximo por hora, y horas de silencio o juego (solo notificación).
+Todo queda en `interventions` con su motivo, y la misma clave nunca se avisa dos
+veces. El historial se limpia a los 30 días.
 
 ## Voz
 

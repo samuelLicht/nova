@@ -107,6 +107,54 @@ const MIGRATIONS: &[(i64, &str)] = &[
             value TEXT NOT NULL
         );",
     ),
+    (
+        4,
+        "CREATE TABLE memories (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            text TEXT NOT NULL,
+            kind TEXT NOT NULL DEFAULT 'otro',
+            embedding BLOB,
+            embed_model TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE routines (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            phrase TEXT NOT NULL DEFAULT '',
+            steps TEXT NOT NULL DEFAULT '[]',
+            at_time TEXT,
+            days TEXT NOT NULL DEFAULT '',
+            enabled INTEGER NOT NULL DEFAULT 1,
+            last_run TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE rules (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kind TEXT NOT NULL,
+            params TEXT NOT NULL DEFAULT '{}',
+            enabled INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE interventions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            at TEXT NOT NULL,
+            rule TEXT NOT NULL,
+            key TEXT NOT NULL,
+            message TEXT NOT NULL,
+            status TEXT NOT NULL CHECK (status IN ('dicha', 'notificada', 'omitida')),
+            reason TEXT
+        );
+        CREATE INDEX idx_interventions_key ON interventions(rule, key);
+        CREATE INDEX idx_interventions_at ON interventions(at DESC);
+        INSERT INTO rules (kind, params, enabled, created_at) VALUES
+            ('antes_evento', '{\"minutos\":30}', 1, datetime('now')),
+            ('descanso', '{\"minutos\":90}', 1, datetime('now')),
+            ('pendientes', '{\"hora\":\"18:00\"}', 1, datetime('now')),
+            ('retomar', '{\"dias\":3}', 1, datetime('now')),
+            ('choques', '{\"hora\":\"20:00\"}', 1, datetime('now'));",
+    ),
 ];
 
 #[derive(Debug, Clone, Serialize, PartialEq)]

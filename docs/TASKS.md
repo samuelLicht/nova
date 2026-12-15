@@ -57,6 +57,18 @@
 - [ ] Conectar Google Calendar con su cuenta (necesita su cliente OAuth)
 - [ ] Probar en Windows 11 (lo hace Samuel)
 
+## Fase 5
+
+- [x] Memoria de largo plazo: guardar, buscar, editar, exportar, importar y olvidar, por chat o en la página
+- [x] Búsqueda por significado con embeddings locales (`qwen3-embedding:0.6b` en Ollama) y por palabras si no está
+- [x] Nunca guarda contraseñas, claves, PIN ni números de tarjetas o documentos
+- [x] Rutinas con varios pasos, por voz («inicia mi rutina de estudio») o a una hora fija
+- [x] Iniciativa propia con reglas: antes de un evento, descanso, pendientes, retomar tareas, choques de mañana y mensajes programados
+- [x] Filtros: nivel de iniciativa, modo concentración, modo juego manual, horas de silencio, máximo por hora y sin repetir avisos
+- [x] Historial de lo que dijo, solo notificó u omitió, y por qué
+- [x] Páginas de Memoria y Automatizaciones
+- [ ] Probar en Windows 11 (lo hace Samuel)
+
 ## Más adelante
 
 - [ ] Elegir licencia del proyecto

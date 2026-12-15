@@ -726,7 +726,7 @@ fn multimedia(action: &str, ctx: &ToolContext) -> Result<ToolOutcome> {
     Ok(ToolOutcome::ok(summary, summary))
 }
 
-fn fold(s: &str) -> String {
+pub(crate) fn fold(s: &str) -> String {
     s.to_lowercase()
         .chars()
         .map(|c| match c {
@@ -1232,6 +1232,7 @@ mod tests {
             host: &env.host,
             db: Some(&env.db),
             notes_dir: Some(&env.notes),
+            embedder: None,
         };
         let clean = tb.validate(tool, &args).unwrap();
         tb.execute(tool, &clean, &ctx)

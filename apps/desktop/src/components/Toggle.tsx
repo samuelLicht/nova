@@ -3,15 +3,18 @@ export function Toggle({
   description,
   checked,
   onChange,
+  hideLabel = false,
 }: {
   label: string;
   description?: string;
+  /** El texto solo para lectores de pantalla (filas que ya muestran el nombre). */
+  hideLabel?: boolean;
   checked: boolean;
   onChange: (value: boolean) => void;
 }) {
   return (
-    <label className="flex cursor-pointer items-start justify-between gap-6 py-2">
-      <span>
+    <label className={`flex cursor-pointer items-start justify-between gap-6 ${hideLabel ? "" : "py-2"}`}>
+      <span className={hideLabel ? "sr-only" : undefined}>
         <span className="block text-sm text-fg">{label}</span>
         {description && <span className="mt-0.5 block text-xs text-fg-3">{description}</span>}
       </span>

@@ -26,12 +26,102 @@ export interface Config {
     keep_alive_secs: number;
     think: boolean;
     context_tokens: number;
+    /** Modelo de Ollama para buscar recuerdos por significado; vacío solo busca por palabras. */
+    embed_model: string;
   };
   permissions: { allowed_folders: string[] };
   performance: { profile: PerformanceProfile };
   startup: { autostart: boolean; start_minimized: boolean };
   engine: { python_path: string | null };
   agenda: AgendaConfig;
+  proactive: ProactiveConfig;
+}
+
+export type InitiativeLevel = "apagada" | "baja" | "normal" | "alta";
+
+export interface ProactiveConfig {
+  level: InitiativeLevel;
+  max_per_hour: number;
+  focus: boolean;
+  gaming: boolean;
+}
+
+export interface Memory {
+  id: number;
+  text: string;
+  kind: string;
+  indexed: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface MemoryView {
+  memories: Memory[];
+  kinds: string[];
+  model: string;
+}
+
+export interface EmbedStatus {
+  available: boolean;
+  model: string;
+  ready: boolean;
+}
+
+export interface RoutineStep {
+  tool: string;
+  args: Record<string, string>;
+}
+
+export interface Routine {
+  id: number;
+  name: string;
+  phrase: string;
+  steps: RoutineStep[];
+  at_time: string | null;
+  days: string[];
+  enabled: boolean;
+  last_run: string | null;
+}
+
+export interface RoutineInput {
+  name: string;
+  phrase: string;
+  steps: RoutineStep[];
+  at_time: string | null;
+  days: string;
+  enabled: boolean;
+}
+
+export interface ToolParamInfo {
+  name: string;
+  description: string;
+  required: boolean;
+  options: string[] | null;
+}
+
+export interface ToolInfo {
+  name: string;
+  label: string;
+  description: string;
+  params: ToolParamInfo[];
+}
+
+export interface RuleView {
+  id: number;
+  kind: string;
+  label: string;
+  params: Record<string, string | number>;
+  enabled: boolean;
+  custom: boolean;
+}
+
+export interface Intervention {
+  id: number;
+  at: string;
+  rule: string;
+  message: string;
+  status: "dicha" | "notificada" | "omitida";
+  reason: string | null;
 }
 
 export interface AgendaConfig {

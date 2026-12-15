@@ -472,6 +472,7 @@ mod tests {
                     host: &self.host,
                     db: None,
                     notes_dir: None,
+                    embedder: None,
                 },
                 confirmer: &confirmer,
                 settings: TurnSettings {

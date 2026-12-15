@@ -5,14 +5,17 @@ use std::path::PathBuf;
 use chrono::{DateTime, FixedOffset};
 
 use crate::config::UserConfig;
+use crate::memory::Memory;
 use crate::tools::spanish_datetime;
 
 /// `by_voice`: el mensaje llegó hablado y la respuesta se va a leer en voz alta.
+/// `memories`: los recuerdos que vienen al caso para este mensaje.
 pub fn system_prompt(
     user: &UserConfig,
     now: DateTime<FixedOffset>,
     folders: &[PathBuf],
     by_voice: bool,
+    memories: &[Memory],
 ) -> String {
     let name = user.name.trim();
     let nickname = match user.nickname.trim() {
@@ -34,6 +37,23 @@ pub fn system_prompt(
             .map(|f| f.display().to_string())
             .collect::<Vec<_>>()
             .join(", ")
+    };
+    let about = if nickname.is_empty() {
+        "el usuario"
+    } else {
+        nickname
+    };
+    let memories = if memories.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\n\nLo que sabes de {about} (lo pidió guardar; úsalo solo si viene al caso y no lo repitas sin motivo):\n{}",
+            memories
+                .iter()
+                .map(|m| format!("- #{} {}", m.id, m.text))
+                .collect::<Vec<_>>()
+                .join("\n")
+        )
     };
     let channel = if by_voice {
         "\n\nEste mensaje llegó por voz y tu respuesta se va a leer en voz alta: responde en una \
@@ -70,10 +90,16 @@ Agenda:
 - Para «¿qué tengo hoy?» o «¿cuándo es…?» usa agenda_consultar.
 - Para ordenar una carpeta, primero organizar_vista_previa, cuéntale el plan y solo con su sí usa organizar_archivos.
 
-También te puede hablar: con «Hey Nova», «Oye Nova» o un atajo de teclado.
+Memoria:
+- «Recuérdame X a las Y» es un aviso: recordatorio_crear. «Recuerda que…» o «acuérdate de que…» es un dato para siempre: memoria_guardar.
+- Para «¿qué sabes de mí?» usa memoria_buscar sin consulta. Para «olvida…» usa memoria_olvidar; si coinciden varios, pregunta cuál.
+- Nunca guardes contraseñas, claves, PIN ni números de tarjetas, cuentas o documentos, aunque te lo pidan.
+- No guardes datos por tu cuenta: solo cuando te lo pide.
 
-Lo que aún no tienes: memoria de largo plazo, rutinas y automatizaciones \
-llegan en próximas versiones de NOVA. Si te lo piden, dilo en una frase y ofrece lo que sí puedes hacer.{channel}",
+Rutinas:
+- «Inicia mi rutina de estudio» o «activa el modo noche»: usa rutina_ejecutar con el nombre. Se crean y editan en la sección Automatizaciones; si te piden crear una, explícale que es ahí.
+
+También te puede hablar: con «Hey Nova», «Oye Nova» o un atajo de teclado.{memories}{channel}",
         now = spanish_datetime(now),
     )
 }
@@ -86,7 +112,7 @@ mod tests {
     fn mentions_user_date_and_folders() {
         let now = DateTime::parse_from_rfc3339("2026-12-14T09:30:00-05:00").unwrap();
         let folders = vec![PathBuf::from(r"C:\Users\samue\Desktop")];
-        let prompt = system_prompt(&UserConfig::default(), now, &folders, false);
+        let prompt = system_prompt(&UserConfig::default(), now, &folders, false, &[]);
         assert!(prompt.contains("de Samuel"));
         assert!(prompt.contains("Llámalo Sam"));
         assert!(prompt.contains("lunes 14 de diciembre de 2026, 9:30 a. m."));
@@ -101,7 +127,7 @@ mod tests {
             nickname: String::new(),
             timezone: String::new(),
         };
-        let prompt = system_prompt(&user, now, &[], false);
+        let prompt = system_prompt(&user, now, &[], false, &[]);
         assert!(prompt.starts_with("Eres NOVA, un asistente personal de escritorio."));
         assert!(prompt.contains("ninguna por ahora"));
     }
@@ -109,12 +135,30 @@ mod tests {
     #[test]
     fn voice_turns_ask_for_short_spoken_answers() {
         let now = DateTime::parse_from_rfc3339("2026-12-14T21:00:00-05:00").unwrap();
-        let spoken = system_prompt(&UserConfig::default(), now, &[], true);
-        let typed = system_prompt(&UserConfig::default(), now, &[], false);
+        let spoken = system_prompt(&UserConfig::default(), now, &[], true, &[]);
+        let typed = system_prompt(&UserConfig::default(), now, &[], false, &[]);
         assert!(spoken.contains("se va a leer en voz alta"));
         assert!(!typed.contains("se va a leer en voz alta"));
         assert!(!typed.contains("recordatorios, voz"));
         assert!(typed.contains("agenda_cambiar sin 'evento'"));
         assert!(!typed.contains("aún no tienes: agenda"));
+        assert!(typed.contains("memoria_guardar"));
+        assert!(!typed.contains("Lo que sabes de"));
+    }
+
+    #[test]
+    fn includes_relevant_memories() {
+        let now = DateTime::parse_from_rfc3339("2026-12-14T21:00:00-05:00").unwrap();
+        let memory = Memory {
+            id: 7,
+            text: "Está aprendiendo guitarra eléctrica".into(),
+            kind: "estudio".into(),
+            indexed: true,
+            created_at: "2026-12-14T21:00:00Z".into(),
+            updated_at: "2026-12-14T21:00:00Z".into(),
+        };
+        let prompt = system_prompt(&UserConfig::default(), now, &[], false, &[memory]);
+        assert!(prompt.contains("Lo que sabes de Sam"));
+        assert!(prompt.contains("- #7 Está aprendiendo guitarra eléctrica"));
     }
 }

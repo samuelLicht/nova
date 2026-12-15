@@ -70,6 +70,10 @@ const CHANGE: &[&str] = &[
     "otro",
 ];
 const DELETE: &[&str] = &["borr", "elimin", "quit", "cancel", "anul", "sac", "olvid"];
+const REMEMBER: &[&str] = &[
+    "recuerd", "acuerd", "guarda", "anot", "apunt", "memori", "aprend", "sab", "remember",
+];
+const ROUTINE: &[&str] = &["rutina", "modo", "activ", "empez", "comenz"];
 const DONE: &[&str] = &[
     "hice", "hech", "termin", "list", "complet", "acab", "marc", "ya",
 ];
@@ -117,6 +121,9 @@ fn triggers(tool: &str) -> Option<Vec<&'static [&'static str]>> {
         "abrir_carpeta" | "abrir_proyecto" => vec![OPEN],
         "nota_crear" => vec![NOTE],
         "organizar_archivos" => vec![ORGANIZE],
+        "memoria_guardar" => vec![REMEMBER],
+        "memoria_olvidar" => vec![DELETE],
+        "rutina_ejecutar" => vec![ROUTINE, OPEN],
         _ => return None,
     })
 }
@@ -199,6 +206,14 @@ mod tests {
         assert!(ok("abrir_proyecto", "abre mi proyecto nova"));
         assert!(ok("nota_crear", "anota que debo comprar café"));
         assert!(ok("organizar_archivos", "organiza mis descargas"));
+        assert!(ok(
+            "memoria_guardar",
+            "Recuerda que estoy aprendiendo guitarra eléctrica"
+        ));
+        assert!(ok("memoria_guardar", "acuérdate de que no tomo café"));
+        assert!(ok("memoria_olvidar", "olvida mi horario anterior"));
+        assert!(ok("rutina_ejecutar", "inicia mi rutina de estudio"));
+        assert!(ok("rutina_ejecutar", "activa el modo noche"));
     }
 
     #[test]
@@ -213,6 +228,9 @@ mod tests {
             "organizar_archivos",
             "cuántos archivos hay en descargas?"
         ));
+        assert!(!ok("memoria_guardar", "qué hora es?"));
+        assert!(!ok("memoria_olvidar", "qué sabes de mí?"));
+        assert!(!ok("rutina_ejecutar", "cuéntame un chiste"));
     }
 
     #[test]

@@ -129,6 +129,8 @@ pub struct ToolContext<'a> {
     pub db: Option<&'a crate::db::Database>,
     /// Dónde se guardan las notas (Documentos\NOVA\Notas).
     pub notes_dir: Option<&'a Path>,
+    /// Para buscar recuerdos por significado; sin él se busca por palabras.
+    pub embedder: Option<&'a dyn crate::memory::Embedder>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -357,7 +359,11 @@ pub struct Toolbox {
 impl Default for Toolbox {
     fn default() -> Self {
         Self {
-            tools: TOOLS.iter().chain(crate::actions::ACTION_TOOLS).collect(),
+            tools: TOOLS
+                .iter()
+                .chain(crate::actions::ACTION_TOOLS)
+                .chain(crate::smart_tools::SMART_TOOLS)
+                .collect(),
         }
     }
 }
@@ -440,9 +446,11 @@ impl Toolbox {
             "buscar_web" => buscar_web(text("consulta"), ctx),
             "cerrar_app" => cerrar_app(text("proceso"), ctx),
             "volumen" => volumen(text("accion"), args.get("nivel"), ctx),
-            other => crate::actions::execute(other, args, ctx).unwrap_or_else(|| {
-                Err(NovaError::Tool(format!("no existe la herramienta {other}")))
-            }),
+            other => crate::actions::execute(other, args, ctx)
+                .or_else(|| crate::smart_tools::execute(other, args, ctx))
+                .unwrap_or_else(|| {
+                    Err(NovaError::Tool(format!("no existe la herramienta {other}")))
+                }),
         };
         result.unwrap_or_else(|e| ToolOutcome::fail(e.to_string()))
     }
@@ -935,6 +943,7 @@ mod tests {
             host,
             db: None,
             notes_dir: None,
+            embedder: None,
         };
         let clean = tb.validate(tool, &args).unwrap();
         tb.execute(tool, &clean, &ctx)

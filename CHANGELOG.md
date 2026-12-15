@@ -63,6 +63,18 @@ proyecto usa [versionado semántico](https://semver.org/lang/es/).
   conexión, y los avisos llegan también al celular.
 - Páginas de Agenda, Recordatorios y tareas, e Integraciones.
 
+- Memoria de largo plazo (fase 5): recuerdos con tipo, búsqueda híbrida por
+  palabras y por significado con embeddings locales, exportar e importar en JSON,
+  y filtro que rechaza contraseñas, claves y números de documentos o tarjetas.
+- Herramientas `memoria_guardar`, `memoria_buscar`, `memoria_olvidar`,
+  `rutina_ejecutar` y `rutina_listar`. Los recuerdos que vienen al caso entran en
+  el mensaje de sistema de cada turno.
+- Rutinas con hasta 10 pasos, por nombre o a una hora y días fijos. Las
+  herramientas peligrosas no pueden ir en una rutina.
+- Iniciativa propia con reglas evaluadas sin el modelo de IA, filtros de nivel,
+  concentración, juego, silencio y máximo por hora, e historial de intervenciones.
+- Páginas de Memoria y Automatizaciones.
+
 ### Cambiado
 
 - El núcleo ahora es una esfera de partículas brillantes en el color de acento,

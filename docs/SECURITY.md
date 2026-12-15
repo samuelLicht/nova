@@ -63,6 +63,17 @@ NOVA tiene acceso a tu equipo, así que la seguridad se diseña desde la base.
   (añade « (2)») y salta archivos ocultos o que se están descargando.
 - Las notas se crean en `Documentos\NOVA\Notas` y nunca reemplazan una que ya existe.
 
+## Memoria
+
+- La memoria solo guarda lo que pides; NOVA no guarda datos por su cuenta.
+- Rechaza textos con palabras como contraseña, clave, PIN, token o cédula, y
+  cualquier número de 8 dígitos o más (tarjetas, cuentas, documentos), aunque se
+  lo pidas.
+- Los vectores se calculan en tu PC con Ollama; nada sale del equipo. El archivo
+  exportado no lleva vectores.
+- Las rutinas no pueden incluir herramientas peligrosas (cerrar apps, borrar);
+  esas siempre piden confirmación en el momento.
+
 ## Juegos
 
 NOVA no lee la memoria de ningún juego, no carga controladores y detecta los

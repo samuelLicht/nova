@@ -11,6 +11,7 @@ use nova_core::chats::{Conversation, StoredMessage};
 use nova_core::config::Config;
 use nova_core::diagnostics;
 use nova_core::llm::{has_model, Ollama};
+use nova_core::memory::{Embedder, Memories, OllamaEmbedder};
 use nova_core::persona::system_prompt;
 use nova_core::tools::{SystemHost, ToolContext, Toolbox};
 use serde::Serialize;
@@ -103,7 +104,7 @@ struct ExternalMessage<'a> {
 }
 
 impl ChatRuntime {
-    fn host(&self) -> CmdResult<Arc<SystemHost>> {
+    pub(crate) fn host(&self) -> CmdResult<Arc<SystemHost>> {
         let mut host = self.host.lock().unwrap();
         if host.is_none() {
             *host = Some(Arc::new(SystemHost::new().map_err(|e| e.to_string())?));
@@ -199,6 +200,12 @@ pub fn is_running(state: &AppState) -> bool {
     state.chat.running.lock().unwrap().is_some()
 }
 
+/// El modelo de embeddings local, si está configurado.
+pub fn embedder_for(config: &Config) -> Option<OllamaEmbedder> {
+    let model = config.ai.embed_model.trim();
+    (!model.is_empty()).then(|| OllamaEmbedder::new(&config.ai.ollama_url, model))
+}
+
 fn run_turn(
     app: &AppHandle,
     state: &AppState,
@@ -220,6 +227,12 @@ fn run_turn(
         .ok()
         .map(|d| d.join("NOVA").join("Notas"));
     let now = chrono_now();
+    let embedder = embedder_for(&config);
+    let embedder_ref = embedder.as_ref().map(|e| e as &dyn Embedder);
+    // Si falla la memoria, el turno sigue sin ella.
+    let memories = Memories::new(&state.db)
+        .context_for(text, embedder_ref, 8)
+        .unwrap_or_default();
     let turn = Turn {
         db: &state.db,
         backend: &backend,
@@ -229,6 +242,7 @@ fn run_turn(
             host: host.as_ref(),
             db: Some(&state.db),
             notes_dir: notes_dir.as_deref(),
+            embedder: embedder_ref,
         },
         confirmer: state.chat.confirms.as_ref(),
         settings: TurnSettings {
@@ -236,7 +250,13 @@ fn run_turn(
             think: config.ai.think,
             keep_alive_secs: config.ai.keep_alive_secs,
             context_tokens: config.ai.context_tokens,
-            system_prompt: system_prompt(&config.user, now, &folders, source == Source::Voz),
+            system_prompt: system_prompt(
+                &config.user,
+                now,
+                &folders,
+                source == Source::Voz,
+                &memories,
+            ),
         },
         cancel,
     };
@@ -263,6 +283,7 @@ fn run_turn(
                 // Puede haber cambiado la agenda: la página se refresca y la cola se sube.
                 state.agenda.sync_now_soon();
                 crate::agenda::changed(app);
+                let _ = app.emit("memory-changed", ());
             }
             _ => {}
         }

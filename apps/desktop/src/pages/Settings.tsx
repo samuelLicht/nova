@@ -258,6 +258,19 @@ export function Settings() {
           Déjalo vacío para usar el recomendado para tu equipo. Si pones otro, descárgalo antes con{" "}
           <code className="font-mono">ollama pull</code>.
         </p>
+        <label className="mt-4 block text-sm">
+          <span className="mb-1.5 block text-fg-3">Modelo para la memoria</span>
+          <input
+            className={inputClass}
+            value={draft.ai.embed_model}
+            placeholder="Vacío: busca solo por palabras"
+            spellCheck={false}
+            onChange={(e) => update((c) => (c.ai.embed_model = e.target.value.trim()))}
+          />
+        </label>
+        <p className="mt-2 text-xs text-fg-3">
+          Busca tus recuerdos por significado, en tu PC. El recomendado es <code className="font-mono">qwen3-embedding:0.6b</code>.
+        </p>
         <div className="mt-4">
           <Toggle
             label="Pensar antes de responder"

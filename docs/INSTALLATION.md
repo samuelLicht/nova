@@ -82,6 +82,15 @@ ollama run qwen3.5:9b "hola, responde en una frase"
 Ollama queda en la bandeja y arranca con Windows. Si eliges otro modelo en
 Configuración → Modelo de IA, descárgalo antes con `ollama pull`.
 
+### Modelo para la memoria (opcional)
+
+Para que NOVA busque tus recuerdos por significado (y no solo por palabras),
+descarga el modelo de embeddings, de 639 MB y gratis:
+
+```powershell
+ollama pull qwen3-embedding:0.6b
+```
+
 ## Modelos de voz
 
 La primera vez, abre Configuración → Voz y pulsa «Descargar modelos». Son unos

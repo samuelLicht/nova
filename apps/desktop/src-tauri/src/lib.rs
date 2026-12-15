@@ -2,6 +2,7 @@ mod agenda;
 mod chat;
 mod commands;
 mod hotkey;
+mod smart;
 mod state;
 mod tray;
 mod voice;
@@ -123,6 +124,22 @@ pub fn run() {
             agenda::google_cancel,
             agenda::google_disconnect,
             agenda::google_sync_now,
+            smart::memory_list,
+            smart::memory_status,
+            smart::memory_save,
+            smart::memory_delete,
+            smart::memory_export,
+            smart::memory_import,
+            smart::routine_tools,
+            smart::routines_list,
+            smart::routine_save,
+            smart::routine_delete,
+            smart::routine_run,
+            smart::rules_list,
+            smart::rule_update,
+            smart::rule_add_message,
+            smart::rule_delete,
+            smart::interventions_list,
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar NOVA");

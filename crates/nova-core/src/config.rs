@@ -25,6 +25,7 @@ pub struct Config {
     pub startup: StartupConfig,
     pub engine: EngineConfig,
     pub agenda: AgendaConfig,
+    pub proactive: ProactiveConfig,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -124,6 +125,8 @@ pub struct AiConfig {
     pub think: bool,
     /// Tamaño de la ventana de contexto en tokens.
     pub context_tokens: u32,
+    /// Modelo de Ollama para buscar recuerdos por significado. Vacío lo apaga.
+    pub embed_model: String,
 }
 
 impl Default for AiConfig {
@@ -134,6 +137,7 @@ impl Default for AiConfig {
             keep_alive_secs: 300,
             think: false,
             context_tokens: 8192,
+            embed_model: crate::memory::DEFAULT_EMBED_MODEL.into(),
         }
     }
 }
@@ -199,6 +203,32 @@ impl Default for AgendaConfig {
             quiet_start: String::new(),
             quiet_end: String::new(),
             google_client_id: String::new(),
+        }
+    }
+}
+
+pub const INITIATIVE_LEVELS: &[&str] = &["apagada", "baja", "normal", "alta"];
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProactiveConfig {
+    /// Cuánta iniciativa toma NOVA: apagada, baja, normal o alta.
+    pub level: String,
+    /// Intervenciones como máximo por hora (las de prioridad alta no cuentan).
+    pub max_per_hour: u32,
+    /// Modo concentración: solo lo de prioridad alta.
+    pub focus: bool,
+    /// Modo juego puesto a mano: solo lo de prioridad alta y sin voz.
+    pub gaming: bool,
+}
+
+impl Default for ProactiveConfig {
+    fn default() -> Self {
+        Self {
+            level: "normal".into(),
+            max_per_hour: 3,
+            focus: false,
+            gaming: false,
         }
     }
 }
@@ -337,6 +367,26 @@ impl Config {
         if !(2048..=65536).contains(&self.ai.context_tokens) {
             return Err(NovaError::Config(
                 "el contexto debe estar entre 2048 y 65536 tokens".into(),
+            ));
+        }
+        let embed = self.ai.embed_model.trim();
+        if embed.len() > 100
+            || !embed
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "._-:/".contains(c))
+        {
+            return Err(NovaError::Config(format!(
+                "«{embed}» no parece un nombre de modelo de Ollama"
+            )));
+        }
+        if !INITIATIVE_LEVELS.contains(&self.proactive.level.as_str()) {
+            return Err(NovaError::Config(
+                "la iniciativa debe ser apagada, baja, normal o alta".into(),
+            ));
+        }
+        if !(1..=20).contains(&self.proactive.max_per_hour) {
+            return Err(NovaError::Config(
+                "las intervenciones por hora deben estar entre 1 y 20".into(),
             ));
         }
         Ok(())

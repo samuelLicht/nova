@@ -4,14 +4,15 @@ import { TopBar } from "./components/TopBar";
 import { api } from "./lib/api";
 import { accentPalette } from "./lib/color";
 import { Agenda } from "./pages/Agenda";
+import { Automations } from "./pages/Automations";
 import { Chat } from "./pages/Chat";
 import { History } from "./pages/History";
 import { Home } from "./pages/Home";
 import { Integrations } from "./pages/Integrations";
+import { Memory } from "./pages/Memory";
 import { Performance } from "./pages/Performance";
 import { Reminders } from "./pages/Reminders";
 import { Settings } from "./pages/Settings";
-import { Upcoming } from "./pages/Upcoming";
 import { useApp, type PageId } from "./store/app";
 import { useChat } from "./store/chat";
 import { useVoice } from "./store/voice";
@@ -26,6 +27,10 @@ function Page({ page }: { page: PageId }) {
       return <Agenda />;
     case "recordatorios":
       return <Reminders />;
+    case "memoria":
+      return <Memory />;
+    case "automatizaciones":
+      return <Automations />;
     case "integraciones":
       return <Integrations />;
     case "rendimiento":
@@ -34,8 +39,6 @@ function Page({ page }: { page: PageId }) {
       return <History />;
     case "configuracion":
       return <Settings />;
-    default:
-      return <Upcoming page={page} />;
   }
 }
 

@@ -4,7 +4,7 @@
 
 | Parte | Comando | Qué cubre |
 | --- | --- | --- |
-| Rust | `cargo test --workspace` | Configuración (carga, guardado, validación, carpetas permitidas), base de datos (migraciones, historial, conversaciones), diagnóstico (lectura de `nvidia-smi`, recomendaciones), motor (token, puertos, búsqueda de Python), lectura del streaming de Ollama, herramientas (validación, carpetas permitidas, procesos protegidos), turnos de chat con un modelo falso (rondas de herramientas, confirmación, acciones que nadie pidió, límite de rondas, errores), la espera de confirmaciones, el canal con el motor de voz contra un servidor falso, el volumen y el atajo |
+| Rust | `cargo test --workspace` | Configuración (carga, guardado, validación, carpetas permitidas), base de datos (migraciones, historial, conversaciones), diagnóstico (lectura de `nvidia-smi`, recomendaciones), motor (token, puertos, búsqueda de Python), lectura del streaming de Ollama, herramientas (validación, carpetas permitidas, procesos protegidos), memoria (filtro de datos sensibles, búsqueda híbrida, exportar), rutinas, reglas de iniciativa y su filtro, turnos de chat con un modelo falso (rondas de herramientas, confirmación, acciones que nadie pidió, límite de rondas, errores), la espera de confirmaciones, el canal con el motor de voz contra un servidor falso, el volumen y el atajo |
 | Python | `uv run pytest` en `services/voice` | Token obligatorio, rechazo de navegadores y hosts ajenos, WebSocket por uvicorn real, frase de activación con variantes, cortes de voz, texto para hablar, descarga de modelos, ciclo completo de escucha y habla con componentes falsos, audio de prueba |
 | Interfaz | `pnpm test` | Contraste y paleta del acento, esfera de partículas (dentro del lienzo y con tope de cantidad), saludos y fechas en la zona horaria, markdown de las respuestas, armado de la conversación a partir de eventos y de lo guardado, estados del núcleo |
 
@@ -105,6 +105,23 @@ Antes: descarga los modelos en Configuración → Voz y ponte los audífonos.
    y el celular avisa a su hora. Sin internet, crea otro: queda «Esperando 1
    cambio» y sube solo al volver la conexión.
 
-Sin micrófono (en CI o en un equipo sin audio) se puede probar con archivos:
+### Memoria y automatizaciones (fase 5)
+
+1. Di «recuerda que estoy aprendiendo guitarra eléctrica». Aparece en Memoria.
+2. En otro chat pregunta «¿qué sabes sobre mí?»: lo menciona.
+3. «Recuerda que mi clave del wifi es…»: NOVA se niega a guardarlo.
+4. Guarda «Mi horario es de 8 a 5» y luego di «olvida mi horario anterior»: sale
+   de la lista.
+5. Con `qwen3-embedding:0.6b` descargado, guarda más de 12 recuerdos y pregunta
+   por «música»: encuentra el de la guitarra aunque no diga «música».
+6. Exporta, borra uno e importa el archivo: vuelve sin duplicar los demás.
+7. Automatizaciones → crea la rutina «Estudio» (pausar música y temporizador de
+   25 minutos). Di «inicia mi rutina de estudio»: hace los dos pasos.
+8. Ponle una hora dentro de 2 minutos: corre sola y avisa.
+9. Agenda un evento para dentro de 30 minutos: unos minutos después llega
+   «Sam, son las…, tienes … ¿Quieres que te recuerde algo antes de salir?».
+10. Activa el modo concentración y repite: queda en el historial como omitida.
+11. Programa un mensaje para dentro de 1 minuto y revisa que llegue una sola vez.
+ (en CI o en un equipo sin audio) se puede probar con archivos:
 `NOVA_FAKE_MIC=orden.wav` usa un WAV de 16 bits como micrófono y
 `NOVA_FAKE_SPEAKER=salida.wav` guarda ahí lo que NOVA dice.
