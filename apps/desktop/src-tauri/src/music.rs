@@ -19,6 +19,8 @@ type CmdResult<T> = Result<T, String>;
 pub struct MusicRuntime {
     player: Mutex<Option<Arc<Spotify>>>,
     connecting: Mutex<Option<Arc<AtomicBool>>>,
+    /// Página de permiso mientras se conecta, por si el navegador no abre.
+    auth_url: Mutex<Option<String>>,
 }
 
 #[derive(Serialize)]
@@ -28,6 +30,9 @@ pub struct SpotifyStatus {
     pub connecting: bool,
     /// Dirección que hay que registrar en la app de Spotify.
     pub redirect_uri: &'static str,
+    /// Página de permiso de Spotify mientras se está conectando, para
+    /// abrirla a mano si el navegador no se abrió solo.
+    pub auth_url: Option<String>,
 }
 
 /// El reproductor de Spotify si la cuenta está conectada.
@@ -76,6 +81,7 @@ pub fn spotify_status(state: State<'_, AppState>) -> SpotifyStatus {
             .is_some(),
         connecting: state.music.connecting.lock().unwrap().is_some(),
         redirect_uri: spotify::REDIRECT_URI,
+        auth_url: state.music.auth_url.lock().unwrap().clone(),
     }
 }
 
@@ -112,12 +118,20 @@ fn connect(app: &AppHandle, client_id: String) -> CmdResult<()> {
     let _ = app.emit("spotify-status", ());
     let result = (|| {
         let request = spotify::begin_auth(&client_id).map_err(|e| e.to_string())?;
-        state
+        *state.music.auth_url.lock().unwrap() = Some(request.url.clone());
+        let _ = app.emit("spotify-status", ());
+        // Si el navegador no abre, la página queda en el panel para copiarla.
+        if let Err(e) = state
             .chat
             .host()
-            .map_err(|e| e.to_string())?
-            .open(&OpenTarget::Uri(request.url.clone()))
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| e.to_string())
+            .and_then(|host| {
+                host.open(&OpenTarget::Uri(request.url.clone()))
+                    .map_err(|e| e.to_string())
+            })
+        {
+            log::warn!("no pude abrir el navegador para Spotify: {e}");
+        }
         let code = request
             .wait_for_code(Duration::from_secs(300), &cancel)
             .map_err(|e| e.to_string())?;
@@ -131,6 +145,7 @@ fn connect(app: &AppHandle, client_id: String) -> CmdResult<()> {
             .map_err(|e| e.to_string())
     })();
     *state.music.connecting.lock().unwrap() = None;
+    *state.music.auth_url.lock().unwrap() = None;
     *state.music.player.lock().unwrap() = None;
     let _ = state.db.log_action(
         "usuario",

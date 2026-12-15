@@ -118,6 +118,10 @@ proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
 ### Corregido
 
+- Windows: los enlaces y carpetas se abren con el programa predeterminado del
+  sistema y no con explorer.exe, que cortaba las direcciones largas (como la de
+  conectar Spotify o Google) y abría Documentos. Mientras se conecta Spotify, el
+  panel deja copiar el enlace por si el navegador no se abre.
 - «Olvidar» ya no borra un recuerdo que solo se parece al pedido: pregunta si
   es ese.
 - NOVA a veces decía «He creado el evento» sin llamar la herramienta. Ahora, si

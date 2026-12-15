@@ -16,6 +16,7 @@ export function SpotifyPanel() {
   const [clientId, setClientId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -66,6 +67,17 @@ export function SpotifyPanel() {
     }
   };
 
+  const copyAuthLink = async () => {
+    if (!status?.auth_url) return;
+    try {
+      await navigator.clipboard.writeText(status.auth_url);
+      setLinkCopied(true);
+      window.setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      setLinkCopied(false);
+    }
+  };
+
   return (
     <Panel
       title="Spotify"
@@ -91,13 +103,23 @@ export function SpotifyPanel() {
           </button>
         </div>
       ) : status?.connecting ? (
-        <div className="flex items-center justify-between gap-3">
-          <p className="flex items-center gap-2 text-sm text-fg-2">
-            <LoaderCircle size={16} className="animate-spin" aria-hidden /> Esperando que autorices en el navegador…
-          </p>
-          <button type="button" className={buttonClass} onClick={() => void api.spotifyCancel().then(refresh)}>
-            Cancelar
-          </button>
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-3">
+            <p className="flex items-center gap-2 text-sm text-fg-2">
+              <LoaderCircle size={16} className="animate-spin" aria-hidden /> Esperando que autorices en el navegador…
+            </p>
+            <button type="button" className={buttonClass} onClick={() => void api.spotifyCancel().then(refresh)}>
+              Cancelar
+            </button>
+          </div>
+          {status.auth_url && (
+            <div className="flex items-center justify-between gap-3 text-xs text-fg-3">
+              <span>¿No se abrió la página de Spotify? Copia el enlace y pégalo en tu navegador.</span>
+              <button type="button" className={buttonClass} onClick={() => void copyAuthLink()}>
+                <Copy size={14} aria-hidden /> {linkCopied ? "Copiado" : "Copiar enlace"}
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <form

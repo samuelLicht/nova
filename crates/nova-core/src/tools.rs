@@ -909,15 +909,16 @@ impl SystemHost {
 
 impl Host for SystemHost {
     fn open(&self, target: &OpenTarget) -> Result<()> {
-        use std::process::Command;
-        let mut cmd = match target {
-            OpenTarget::Program(exe) => Command::new(exe),
-            OpenTarget::Uri(uri) => opener(uri.as_ref()),
-            OpenTarget::Path(path) => opener(path.as_os_str()),
-        };
-        cmd.spawn()
-            .map_err(|e| NovaError::Tool(format!("no se pudo abrir: {e}")))?;
-        Ok(())
+        match target {
+            OpenTarget::Program(exe) => {
+                let mut cmd = std::process::Command::new(exe);
+                cmd.spawn()
+                    .map_err(|e| NovaError::Tool(format!("no se pudo abrir: {e}")))?;
+                Ok(())
+            }
+            OpenTarget::Uri(uri) => shell_open(uri.as_ref()),
+            OpenTarget::Path(path) => shell_open(path.as_os_str()),
+        }
     }
 
     fn kill_processes(&self, stem: &str) -> Result<usize> {
@@ -973,16 +974,54 @@ impl Host for SystemHost {
     }
 }
 
-/// Abre con el programa predeterminado sin pasar por una consola, así un
-/// nombre con caracteres raros no se interpreta como comando.
-fn opener(arg: &std::ffi::OsStr) -> std::process::Command {
-    #[cfg(windows)]
-    let mut cmd = std::process::Command::new("explorer.exe");
-    #[cfg(not(windows))]
-    let mut cmd = std::process::Command::new("xdg-open");
-    cmd.arg(arg);
-    crate::diagnostics::hide_console(&mut cmd);
-    cmd
+/// Abre con el programa predeterminado de Windows (navegador, Spotify,
+/// carpeta…). Se le pasa la dirección entera al sistema, sin consola ni
+/// explorer.exe: explorer corta las direcciones largas con `&` y termina
+/// abriendo Documentos.
+#[cfg(windows)]
+fn shell_open(arg: &std::ffi::OsStr) -> Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::{w, PCWSTR};
+    use windows::Win32::System::Com::{
+        CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
+    };
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+    let wide: Vec<u16> = arg.encode_wide().chain(std::iter::once(0)).collect();
+    // ShellExecute pide COM iniciado en el hilo que lo llama.
+    let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
+    let result = unsafe {
+        ShellExecuteW(
+            None,
+            w!("open"),
+            PCWSTR(wide.as_ptr()),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    if com.is_ok() {
+        unsafe { CoUninitialize() };
+    }
+    // Windows devuelve un número mayor que 32 si pudo abrirlo.
+    let code = result.0 as isize;
+    if code > 32 {
+        Ok(())
+    } else {
+        Err(NovaError::Tool(format!(
+            "no se pudo abrir (código de Windows {code})"
+        )))
+    }
+}
+
+#[cfg(not(windows))]
+fn shell_open(arg: &std::ffi::OsStr) -> Result<()> {
+    std::process::Command::new("xdg-open")
+        .arg(arg)
+        .spawn()
+        .map_err(|e| NovaError::Tool(format!("no se pudo abrir: {e}")))?;
+    Ok(())
 }
 
 #[cfg(test)]

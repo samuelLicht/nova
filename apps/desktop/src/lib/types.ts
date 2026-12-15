@@ -65,6 +65,8 @@ export interface SpotifyStatus {
   connecting: boolean;
   /** Dirección que hay que registrar en la app de Spotify. */
   redirect_uri: string;
+  /** Página de permiso mientras se conecta, por si el navegador no abre. */
+  auth_url: string | null;
 }
 
 export interface ListeningStatus {
