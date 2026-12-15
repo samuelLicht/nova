@@ -24,8 +24,9 @@ pide esa acción. Responde a lo que dijo con texto, sin herramientas. Si crees q
 sirve, ofrécela en una frase y espera a que te diga que sí.";
 /// Lo que recibe el modelo cuando dice que hizo algo sin llamar ninguna herramienta.
 pub const NOT_DONE: &str = "Todavía no hiciste nada: no llamaste ninguna herramienta, así que \
-lo que dijiste no pasó. Si el usuario pidió una acción, llama ahora la herramienta que \
-corresponde. Si te falta un dato, pregúntalo sin decir que ya lo hiciste.";
+lo que dijiste no pasó. Si el usuario pidió una acción o te dijo que sí a algo que ofreciste, \
+llama ahora la herramienta que corresponde. Si te falta un dato, pregúntalo. Si no pidió ninguna \
+acción, respóndele sin decir que hiciste algo.";
 
 /// Mensajes anteriores que se le pasan al modelo.
 pub const HISTORY_MESSAGES: u32 = 30;
@@ -251,7 +252,6 @@ impl Turn<'_> {
                 && !nudged
                 && round + 1 < MAX_ROUNDS
                 && intent::claims_action(&content)
-                && intent::wants_action(self.toolbox, user_text)
             {
                 // Dijo que lo hizo sin hacerlo: no se guarda y se le pide de nuevo.
                 nudged = true;

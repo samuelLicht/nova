@@ -247,7 +247,16 @@ const DONE_PARTICIPLES: &[&str] = &[
     "bajado",
 ];
 const DONE_AUX: &[&str] = &[
-    "he", "ha", "hemos", "queda", "quedo", "quedó", "esta", "está", "ya",
+    "he", "ha", "hemos", "queda", "quedo", "quedó", "esta", "está", "ya", "tengo", "dejo", "dejé",
+    "deje", "dejado",
+];
+/// Frases que dicen que algo ya pasó sin un verbo de la lista.
+const DONE_PHRASES: &[&str] = &[
+    "ya no existe",
+    "ya quedo",
+    "ya quedó",
+    "ya esta listo",
+    "ya lo tengo",
 ];
 const DONE_PRETERITE: &[&str] = &[
     "agendé",
@@ -284,6 +293,13 @@ pub fn claims_action(reply: &str) -> bool {
         .filter(|w| !w.is_empty())
         .collect();
     if raw.iter().any(|w| DONE_PRETERITE.contains(w)) {
+        return true;
+    }
+    // «Hecho.» o «Listo, …» al empezar dice que ya lo hizo.
+    if matches!(raw.first(), Some(&"hecho") | Some(&"listo")) {
+        return true;
+    }
+    if DONE_PHRASES.iter().any(|p| lower.contains(p)) {
         return true;
     }
     raw.iter().enumerate().any(|(i, w)| {
@@ -419,6 +435,11 @@ mod tests {
         ));
         assert!(claims_action("Listo, agendé la reunión."));
         assert!(claims_action("Quedó agendado para el viernes."));
+        assert!(claims_action("Hecho. Ya lo tengo guardado para siempre."));
+        assert!(claims_action(
+            "Hecho. El recordatorio de las 10:50 ya no existe. ¿Algo más?"
+        ));
+        assert!(!claims_action("¿Quieres que lo deje así?"));
         assert!(!claims_action("¿Quieres que lo cambie a las 7?"));
         assert!(!claims_action("Son las 3:20 de la tarde."));
         assert!(!claims_action("Mañana tienes la reunión que creaste ayer."));
