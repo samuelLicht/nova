@@ -24,6 +24,7 @@ pub struct Config {
     pub performance: PerformanceConfig,
     pub startup: StartupConfig,
     pub engine: EngineConfig,
+    pub agenda: AgendaConfig,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -173,6 +174,54 @@ pub struct EngineConfig {
     pub python_path: Option<PathBuf>,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AgendaConfig {
+    /// Notificación de Windows para avisos y recordatorios.
+    pub notify: bool,
+    /// Decir los avisos en voz alta (si el motor de voz está activo).
+    pub speak_alerts: bool,
+    /// Hora del resumen del día, "HH:MM"; vacío lo apaga.
+    pub daily_summary: String,
+    /// Horas de silencio, "HH:MM": los avisos llegan sin voz. Vacío: sin silencio.
+    pub quiet_start: String,
+    pub quiet_end: String,
+    /// Id de cliente OAuth de Google Calendar (tipo "App de escritorio").
+    pub google_client_id: String,
+}
+
+impl Default for AgendaConfig {
+    fn default() -> Self {
+        Self {
+            notify: true,
+            speak_alerts: true,
+            daily_summary: "07:00".into(),
+            quiet_start: String::new(),
+            quiet_end: String::new(),
+            google_client_id: String::new(),
+        }
+    }
+}
+
+/// "HH:MM" en minutos desde medianoche.
+pub fn parse_clock(text: &str) -> Option<u32> {
+    let (h, m) = text.trim().split_once(':')?;
+    let (h, m): (u32, u32) = (h.parse().ok()?, m.parse().ok()?);
+    (h < 24 && m < 60).then_some(h * 60 + m)
+}
+
+impl AgendaConfig {
+    /// `true` si `minute` (desde medianoche) cae en las horas de silencio.
+    pub fn is_quiet(&self, minute: u32) -> bool {
+        match (parse_clock(&self.quiet_start), parse_clock(&self.quiet_end)) {
+            (Some(start), Some(end)) if start <= end => minute >= start && minute < end,
+            // Cruza la medianoche, como 22:00 a 07:00.
+            (Some(start), Some(end)) => minute >= start || minute < end,
+            _ => false,
+        }
+    }
+}
+
 impl Config {
     /// Lee la configuración. Si el archivo no existe devuelve los valores
     /// por defecto sin crear nada.
@@ -236,6 +285,25 @@ impl Config {
                     "«{model}» no es un modelo de Whisper"
                 )));
             }
+        }
+        for (label, value) in [
+            ("la hora del resumen", &self.agenda.daily_summary),
+            ("el inicio del silencio", &self.agenda.quiet_start),
+            ("el fin del silencio", &self.agenda.quiet_end),
+        ] {
+            if !value.trim().is_empty() && parse_clock(value).is_none() {
+                return Err(NovaError::Config(format!(
+                    "{label} debe tener el formato HH:MM"
+                )));
+            }
+        }
+        let client = self.agenda.google_client_id.trim();
+        if !client.is_empty()
+            && (!client.ends_with(".apps.googleusercontent.com") || client.len() > 200)
+        {
+            return Err(NovaError::Config(
+                "el id de cliente de Google debe terminar en .apps.googleusercontent.com".into(),
+            ));
         }
         let hotkey = self.voice.hotkey.trim();
         if hotkey.is_empty() || hotkey.len() > 40 {
@@ -385,6 +453,26 @@ mod tests {
             change(&mut config.voice);
             assert!(config.validate().is_err());
         }
+    }
+
+    #[test]
+    fn agenda_times_and_quiet_hours() {
+        let mut config = Config::default();
+        assert_eq!(config.agenda.daily_summary, "07:00");
+        config.agenda.quiet_start = "22:00".into();
+        config.agenda.quiet_end = "07:00".into();
+        assert!(config.validate().is_ok());
+        assert!(config.agenda.is_quiet(23 * 60));
+        assert!(config.agenda.is_quiet(6 * 60 + 59));
+        assert!(!config.agenda.is_quiet(7 * 60));
+        assert!(!config.agenda.is_quiet(15 * 60));
+        config.agenda.quiet_end = "7 am".into();
+        assert!(config.validate().is_err());
+        let mut config = Config::default();
+        config.agenda.google_client_id = "123-abc.apps.googleusercontent.com".into();
+        assert!(config.validate().is_ok());
+        config.agenda.google_client_id = "https://evil.example".into();
+        assert!(config.validate().is_err());
     }
 
     #[test]

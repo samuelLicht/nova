@@ -20,6 +20,81 @@ const VOLUME: &[&str] = &[
     "volum", "sube", "subi", "subas", "subel", "baja", "baje", "bajes", "silenci", "mute", "mutea",
     "desmute", "sonido", "audio", "alto", "fuerte", "duro", "bajito", "suena",
 ];
+const SCHEDULE: &[&str] = &[
+    "agend",
+    "record",
+    "recuerd",
+    "anot",
+    "apunt",
+    "crea",
+    "pon",
+    "ponme",
+    "ponle",
+    "programa",
+    "avis",
+    "cita",
+    "reunion",
+    "evento",
+    "tarea",
+    "agrega",
+    "anade",
+    "guarda",
+    "calendario",
+    "alarma",
+    "despiert",
+    "temporiz",
+    "timer",
+    "cronometr",
+    "minutos",
+    "hora",
+    "horas",
+];
+const CHANGE: &[&str] = &[
+    "mejor",
+    "cambi",
+    "mueve",
+    "muev",
+    "pasa",
+    "pasal",
+    "corr",
+    "reprogram",
+    "aplaz",
+    "adelant",
+    "atras",
+    "posp",
+    "despues",
+    "luego",
+    "tarde",
+    "temprano",
+    "otra",
+    "otro",
+];
+const DELETE: &[&str] = &["borr", "elimin", "quit", "cancel", "anul", "sac", "olvid"];
+const DONE: &[&str] = &[
+    "hice", "hech", "termin", "list", "complet", "acab", "marc", "ya",
+];
+const MEDIA: &[&str] = &[
+    "paus",
+    "reanud",
+    "sigu",
+    "siguiente",
+    "anterior",
+    "musica",
+    "cancion",
+    "tema",
+    "play",
+    "deten",
+    "para",
+    "pare",
+    "next",
+    "skip",
+    "salt",
+    "repro",
+    "spotify",
+    "video",
+];
+const NOTE: &[&str] = &["nota", "anot", "apunt", "escrib", "guarda"];
+const ORGANIZE: &[&str] = &["organiz", "orden", "acomod", "limpi", "clasific"];
 const YES: &[&str] = &[
     "si", "dale", "hazlo", "ok", "okay", "okey", "claro", "va", "porfa", "listo", "adelante",
     "yes", "sale", "bueno", "perfecto", "venga", "exacto", "eso", "hagale", "procede",
@@ -34,6 +109,14 @@ fn triggers(tool: &str) -> Option<Vec<&'static [&'static str]>> {
         "buscar_web" => vec![SEARCH, OPEN],
         "cerrar_app" => vec![CLOSE],
         "volumen" => vec![VOLUME],
+        "agenda_crear" | "recordatorio_crear" | "tarea_crear" | "temporizador" => vec![SCHEDULE],
+        "agenda_cambiar" | "recordatorio_posponer" => vec![CHANGE, SCHEDULE],
+        "agenda_borrar" | "recordatorio_borrar" => vec![DELETE],
+        "tarea_completar" => vec![DONE],
+        "multimedia" => vec![MEDIA],
+        "abrir_carpeta" | "abrir_proyecto" => vec![OPEN],
+        "nota_crear" => vec![NOTE],
+        "organizar_archivos" => vec![ORGANIZE],
         _ => return None,
     })
 }
@@ -105,6 +188,17 @@ mod tests {
         assert!(ok("volumen", "súbele al volumen"));
         assert!(ok("volumen", "está muy alto el sonido"));
         assert!(ok("volumen", "silencia el pc"));
+        assert!(ok("agenda_crear", "agenda gimnasio mañana a las 6"));
+        assert!(ok("agenda_cambiar", "mejor a las siete"));
+        assert!(ok("recordatorio_crear", "recuérdame tomar agua a las 4"));
+        assert!(ok("recordatorio_posponer", "en 10 minutos otra vez"));
+        assert!(ok("temporizador", "pon un temporizador de 25 minutos"));
+        assert!(ok("agenda_borrar", "borra la cita del médico"));
+        assert!(ok("tarea_completar", "ya pagué el internet"));
+        assert!(ok("multimedia", "pasa a la siguiente canción"));
+        assert!(ok("abrir_proyecto", "abre mi proyecto nova"));
+        assert!(ok("nota_crear", "anota que debo comprar café"));
+        assert!(ok("organizar_archivos", "organiza mis descargas"));
     }
 
     #[test]
@@ -114,6 +208,11 @@ mod tests {
         assert!(!ok("buscar_web", "dame consejos para aprender inglés"));
         assert!(!ok("cerrar_app", "hola, cómo vas?"));
         assert!(!ok("volumen", "cuéntame un chiste"));
+        assert!(!ok("agenda_borrar", "qué tengo hoy?"));
+        assert!(!ok(
+            "organizar_archivos",
+            "cuántos archivos hay en descargas?"
+        ));
     }
 
     #[test]
@@ -130,6 +229,8 @@ mod tests {
     fn read_only_tools_are_never_blocked() {
         assert!(ok("fecha_hora", "cual es la clave de aprenderlo"));
         assert!(ok("buscar_archivos", "hola"));
+        assert!(ok("agenda_consultar", "hola"));
+        assert!(ok("organizar_vista_previa", "hola"));
         assert!(ok("no_existe", "hola"));
     }
 }

@@ -48,6 +48,65 @@ const MIGRATIONS: &[(i64, &str)] = &[
         CREATE INDEX idx_messages_conversation ON messages(conversation_id, id);
         CREATE INDEX idx_conversations_updated ON conversations(updated_at DESC);",
     ),
+    (
+        3,
+        "CREATE TABLE events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            start_at TEXT NOT NULL,
+            end_at TEXT NOT NULL,
+            rrule TEXT,
+            remind_min INTEGER,
+            priority TEXT NOT NULL DEFAULT 'normal' CHECK (priority IN ('baja', 'normal', 'alta')),
+            google_id TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_events_start ON events(start_at);
+        CREATE TABLE reminders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            text TEXT NOT NULL,
+            anchor_at TEXT NOT NULL,
+            next_at TEXT,
+            rrule TEXT,
+            priority TEXT NOT NULL DEFAULT 'normal' CHECK (priority IN ('baja', 'normal', 'alta')),
+            google_id TEXT,
+            last_fired_at TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_reminders_next ON reminders(next_at);
+        CREATE TABLE tasks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            priority TEXT NOT NULL DEFAULT 'normal' CHECK (priority IN ('baja', 'normal', 'alta')),
+            due_on TEXT,
+            done_at TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE alerts_fired (
+            kind TEXT NOT NULL,
+            item_id INTEGER NOT NULL,
+            occurrence TEXT NOT NULL,
+            fired_at TEXT NOT NULL,
+            PRIMARY KEY (kind, item_id, occurrence)
+        );
+        CREATE TABLE sync_queue (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kind TEXT NOT NULL CHECK (kind IN ('event', 'reminder')),
+            item_id INTEGER NOT NULL,
+            op TEXT NOT NULL CHECK (op IN ('upsert', 'delete')),
+            google_id TEXT,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            last_error TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE kv (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );",
+    ),
 ];
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -158,6 +217,28 @@ impl Database {
             })
         })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    pub fn kv_get(&self, key: &str) -> Result<Option<String>> {
+        let conn = self.conn.lock().expect("bloqueo de la base de datos");
+        Ok(conn
+            .query_row("SELECT value FROM kv WHERE key = ?1", [key], |row| {
+                row.get(0)
+            })
+            .optional()?)
+    }
+
+    pub fn kv_set(&self, key: &str, value: Option<&str>) -> Result<()> {
+        let conn = self.conn.lock().expect("bloqueo de la base de datos");
+        match value {
+            Some(v) => conn.execute(
+                "INSERT INTO kv (key, value) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                params![key, v],
+            )?,
+            None => conn.execute("DELETE FROM kv WHERE key = ?1", [key])?,
+        };
+        Ok(())
     }
 
     pub fn journal_mode(&self) -> Result<String> {

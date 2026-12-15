@@ -470,6 +470,8 @@ mod tests {
                 tools: ToolContext {
                     allowed_folders: &self.folders,
                     host: &self.host,
+                    db: None,
+                    notes_dir: None,
                 },
                 confirmer: &confirmer,
                 settings: TurnSettings {

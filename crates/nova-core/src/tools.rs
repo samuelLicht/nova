@@ -99,6 +99,20 @@ pub trait Host: Send + Sync {
     /// Volumen del altavoz predeterminado.
     fn volume(&self) -> Result<Volume>;
     fn set_volume(&self, level: Option<u8>, muted: Option<bool>) -> Result<()>;
+    /// Pulsa una tecla multimedia (como las del teclado).
+    fn media_key(&self, _key: MediaKey) -> Result<()> {
+        Err(NovaError::Tool(
+            "las teclas multimedia solo funcionan en Windows".into(),
+        ))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MediaKey {
+    PlayPause,
+    Next,
+    Previous,
+    Stop,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -111,6 +125,10 @@ pub struct Volume {
 pub struct ToolContext<'a> {
     pub allowed_folders: &'a [PathBuf],
     pub host: &'a dyn Host,
+    /// La base de datos, para la agenda. Sin ella esas herramientas fallan.
+    pub db: Option<&'a crate::db::Database>,
+    /// Dónde se guardan las notas (Documentos\NOVA\Notas).
+    pub notes_dir: Option<&'a Path>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -123,7 +141,7 @@ pub struct ToolOutcome {
 }
 
 impl ToolOutcome {
-    fn ok(summary: impl Into<String>, content: impl Into<String>) -> Self {
+    pub(crate) fn ok(summary: impl Into<String>, content: impl Into<String>) -> Self {
         Self {
             ok: true,
             summary: summary.into(),
@@ -131,7 +149,7 @@ impl ToolOutcome {
         }
     }
 
-    fn fail(message: impl Into<String>) -> Self {
+    pub(crate) fn fail(message: impl Into<String>) -> Self {
         let message = message.into();
         Self {
             ok: false,
@@ -333,26 +351,28 @@ static TOOLS: &[ToolSpec] = &[
 ];
 
 pub struct Toolbox {
-    tools: &'static [ToolSpec],
+    tools: Vec<&'static ToolSpec>,
 }
 
 impl Default for Toolbox {
     fn default() -> Self {
-        Self { tools: TOOLS }
+        Self {
+            tools: TOOLS.iter().chain(crate::actions::ACTION_TOOLS).collect(),
+        }
     }
 }
 
 impl Toolbox {
-    pub fn specs(&self) -> &'static [ToolSpec] {
-        self.tools
+    pub fn specs(&self) -> &[&'static ToolSpec] {
+        &self.tools
     }
 
     pub fn get(&self, name: &str) -> Option<&'static ToolSpec> {
-        self.tools.iter().find(|t| t.name == name)
+        self.tools.iter().copied().find(|t| t.name == name)
     }
 
     pub fn definitions(&self) -> Vec<Value> {
-        self.tools.iter().map(ToolSpec::definition).collect()
+        self.tools.iter().map(|t| t.definition()).collect()
     }
 
     /// Revisa y normaliza los parámetros que mandó el modelo.
@@ -420,7 +440,9 @@ impl Toolbox {
             "buscar_web" => buscar_web(text("consulta"), ctx),
             "cerrar_app" => cerrar_app(text("proceso"), ctx),
             "volumen" => volumen(text("accion"), args.get("nivel"), ctx),
-            other => Err(NovaError::Tool(format!("no existe la herramienta {other}"))),
+            other => crate::actions::execute(other, args, ctx).unwrap_or_else(|| {
+                Err(NovaError::Tool(format!("no existe la herramienta {other}")))
+            }),
         };
         result.unwrap_or_else(|e| ToolOutcome::fail(e.to_string()))
     }
@@ -434,6 +456,7 @@ fn strip_accents(s: &str) -> String {
             'í' | 'ì' | 'ï' => 'i',
             'ó' | 'ò' | 'ö' => 'o',
             'ú' | 'ù' | 'ü' => 'u',
+            'ñ' => 'n',
             other => other,
         })
         .collect()
@@ -821,6 +844,11 @@ impl Host for SystemHost {
     fn set_volume(&self, level: Option<u8>, muted: Option<bool>) -> Result<()> {
         crate::volume::set(level, muted)
     }
+
+    #[cfg(windows)]
+    fn media_key(&self, key: MediaKey) -> Result<()> {
+        crate::volume::press_media_key(key)
+    }
 }
 
 /// Abre con el programa predeterminado sin pasar por una consola, así un
@@ -847,6 +875,7 @@ pub mod testing {
         pub killed: Mutex<Vec<String>>,
         pub running: Vec<&'static str>,
         pub volume: Mutex<Option<Volume>>,
+        pub media: Mutex<Vec<MediaKey>>,
     }
 
     impl Host for FakeHost {
@@ -886,6 +915,11 @@ pub mod testing {
             *self.volume.lock().unwrap() = Some(current);
             Ok(())
         }
+
+        fn media_key(&self, key: MediaKey) -> Result<()> {
+            self.media.lock().unwrap().push(key);
+            Ok(())
+        }
     }
 }
 
@@ -899,6 +933,8 @@ mod tests {
         let ctx = ToolContext {
             allowed_folders: folders,
             host,
+            db: None,
+            notes_dir: None,
         };
         let clean = tb.validate(tool, &args).unwrap();
         tb.execute(tool, &clean, &ctx)

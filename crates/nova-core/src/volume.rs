@@ -88,3 +88,42 @@ pub fn get() -> Result<Volume> {
 pub fn set(level: Option<u8>, muted: Option<bool>) -> Result<()> {
     imp::set(level, muted)
 }
+
+/// Pulsa una tecla multimedia, como las del teclado. Windows la manda a la
+/// app que está sonando (Spotify, el navegador…).
+#[cfg(windows)]
+pub fn press_media_key(key: crate::tools::MediaKey) -> Result<()> {
+    use crate::tools::MediaKey;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
+        VK_MEDIA_NEXT_TRACK, VK_MEDIA_PLAY_PAUSE, VK_MEDIA_PREV_TRACK, VK_MEDIA_STOP,
+    };
+    let vk = match key {
+        MediaKey::PlayPause => VK_MEDIA_PLAY_PAUSE,
+        MediaKey::Next => VK_MEDIA_NEXT_TRACK,
+        MediaKey::Previous => VK_MEDIA_PREV_TRACK,
+        MediaKey::Stop => VK_MEDIA_STOP,
+    };
+    let input = |flags: KEYBD_EVENT_FLAGS| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: vk,
+                wScan: 0,
+                dwFlags: flags,
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    };
+    let inputs = [input(KEYBD_EVENT_FLAGS(0)), input(KEYEVENTF_KEYUP)];
+    // SAFETY: arreglo de entradas de teclado bien formado y su tamaño real.
+    let sent = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
+    if sent as usize == inputs.len() {
+        Ok(())
+    } else {
+        Err(NovaError::Tool(
+            "Windows no aceptó la tecla multimedia".into(),
+        ))
+    }
+}

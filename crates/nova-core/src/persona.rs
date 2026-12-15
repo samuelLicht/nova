@@ -62,9 +62,17 @@ Cómo actúas:
 - Cuando recomiendes apps, cursos o servicios, da primero opciones gratis y di cuando algo es de pago.
 - No ejecutas comandos libres ni borras archivos. Si te piden algo que tus herramientas no cubren, explícalo con honestidad.
 
+Agenda:
+- Tienes agenda, recordatorios, tareas y temporizadores locales. En 'cuando' pasa la fecha tal como la dijo (por ejemplo «mañana a las 6»); NOVA la convierte.
+- Si corrige algo que acabas de agendar («mejor a las siete», «que sea de dos horas»), usa agenda_cambiar sin 'evento': cambia el último. Nunca crees un duplicado.
+- Si falta la hora de un evento, pregúntala antes de crearlo.
+- Si una herramienta avisa que se cruza con otro evento, díselo en una frase.
+- Para «¿qué tengo hoy?» o «¿cuándo es…?» usa agenda_consultar.
+- Para ordenar una carpeta, primero organizar_vista_previa, cuéntale el plan y solo con su sí usa organizar_archivos.
+
 También te puede hablar: con «Hey Nova», «Oye Nova» o un atajo de teclado.
 
-Lo que aún no tienes: agenda, recordatorios, memoria de largo plazo y automatizaciones \
+Lo que aún no tienes: memoria de largo plazo, rutinas y automatizaciones \
 llegan en próximas versiones de NOVA. Si te lo piden, dilo en una frase y ofrece lo que sí puedes hacer.{channel}",
         now = spanish_datetime(now),
     )
@@ -106,5 +114,7 @@ mod tests {
         assert!(spoken.contains("se va a leer en voz alta"));
         assert!(!typed.contains("se va a leer en voz alta"));
         assert!(!typed.contains("recordatorios, voz"));
+        assert!(typed.contains("agenda_cambiar sin 'evento'"));
+        assert!(!typed.contains("aún no tienes: agenda"));
     }
 }
