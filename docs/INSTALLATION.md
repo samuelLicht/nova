@@ -120,6 +120,26 @@ sale de la voz de Kokoro que elijas (Dora, Alex o Santa). Si la GPU se queda sin
 memoria (por ejemplo, con un juego abierto), NOVA avisa y sigue con la voz ligera;
 para jugar conviene dejar el motor en «Ligera».
 
+## Google Calendar (opcional, gratis)
+
+Google Calendar no cobra por esto. Se necesita un cliente OAuth propio, una vez:
+
+1. En [console.cloud.google.com](https://console.cloud.google.com) crea un proyecto
+   (por ejemplo «NOVA»). No hace falta activar facturación.
+2. APIs y servicios → Biblioteca → activa **Google Calendar API**.
+3. Pantalla de consentimiento de OAuth: tipo **Externo**, pon tu nombre y correo, y
+   añade tu cuenta como usuario de prueba.
+4. Credenciales → Crear credenciales → ID de cliente de OAuth → tipo **App de
+   escritorio**. Copia el ID y el secreto.
+5. En NOVA, Integraciones → Google Calendar, pégalos y pulsa «Conectar con Google».
+   Se abre el navegador; elige tu cuenta y acepta. Google avisa que la app no está
+   verificada: es tu propia app, pulsa «Continuar».
+
+Mientras la pantalla de consentimiento esté «En pruebas», Google pide volver a
+conectar cada 7 días. Para evitarlo, en la pantalla de consentimiento pulsa
+**Publicar app**; con el permiso de calendario no hace falta verificación para uso
+personal.
+
 ## Dónde quedan los datos
 
 `%APPDATA%\dev.samuellicht.nova\` guarda `config.toml`, `nova.db` y los registros.

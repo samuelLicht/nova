@@ -31,6 +31,19 @@ export interface Config {
   performance: { profile: PerformanceProfile };
   startup: { autostart: boolean; start_minimized: boolean };
   engine: { python_path: string | null };
+  agenda: AgendaConfig;
+}
+
+export interface AgendaConfig {
+  /** Notificaciones de Windows para avisos y recordatorios. */
+  notify: boolean;
+  /** NOVA dice el aviso en voz alta (fuera de las horas de silencio). */
+  speak_alerts: boolean;
+  /** Hora del resumen del día ("HH:MM"); vacío lo apaga. */
+  daily_summary: string;
+  quiet_start: string;
+  quiet_end: string;
+  google_client_id: string;
 }
 
 export interface GpuInfo {
@@ -180,4 +193,87 @@ export interface ExternalMessage {
   text: string;
   source: "texto" | "voz";
   conversation_id: number | null;
+}
+
+// ---------- Agenda (fase 4) ----------
+
+export type Priority = "baja" | "normal" | "alta";
+export type Repeat = "no" | "diario" | "lunes_a_viernes" | "fines_de_semana" | "semanal" | "dias";
+
+export interface Occurrence {
+  event_id: number;
+  title: string;
+  start: string;
+  end: string;
+  priority: Priority;
+  /** Texto como "de lunes a viernes"; null si no se repite. */
+  repeat: string | null;
+}
+
+export interface AgendaEvent {
+  id: number;
+  title: string;
+  start: string;
+  end: string;
+  rrule: string | null;
+  repeat: string | null;
+  remind_min: number | null;
+  priority: Priority;
+  google_id: string | null;
+}
+
+export interface Reminder {
+  id: number;
+  text: string;
+  anchor: string;
+  next: string | null;
+  rrule: string | null;
+  repeat: string | null;
+  priority: Priority;
+  google_id: string | null;
+}
+
+export interface Task {
+  id: number;
+  title: string;
+  priority: Priority;
+  due_on: string | null;
+  done_at: string | null;
+}
+
+export interface AgendaView {
+  events: Occurrence[];
+  reminders: Reminder[];
+  tasks: Task[];
+  now: string;
+}
+
+export interface SavedEvent {
+  event: AgendaEvent;
+  conflicts: Occurrence[];
+}
+
+export type AgendaAlert =
+  | { kind: "event"; event_id: number; title: string; start: string; minutes_before: number }
+  | { kind: "reminder"; reminder_id: number; text: string; priority: Priority };
+
+export interface GoogleStatus {
+  client_id: string;
+  has_secret: boolean;
+  connected: boolean;
+  connecting: boolean;
+  pending: number;
+  last_sync: string | null;
+  last_error: string | null;
+}
+
+export interface EventInput {
+  id: number | null;
+  title: string;
+  start: string;
+  duration: string;
+  repeat: Repeat;
+  days: string | null;
+  remindMin: number | null;
+  priority: Priority;
 }

@@ -43,7 +43,21 @@
 - [ ] Probar la voz natural en la GPU de Samuel
 - [ ] Probar en Windows 11 con micrófono y audífonos (lo hace Samuel)
 
+## Fase 4
+
+- [x] Agenda local: crear, cambiar y borrar eventos, repeticiones, prioridades y choques de horario
+- [x] Fechas dichas en español («mañana a las 6», «el jueves en la tarde», «en 20 minutos»)
+- [x] «Mejor a las siete» cambia el último evento en vez de crear otro
+- [x] Recordatorios únicos y recurrentes, con posponer
+- [x] Tareas con prioridad y fecha límite
+- [x] Avisos con notificación de Windows y voz, horas de silencio y resumen del día
+- [x] Herramientas: multimedia, abrir carpetas y proyectos, notas, temporizador, ordenar archivos con vista previa
+- [x] Google Calendar: OAuth de escritorio con PKCE, cola sin conexión y avisos al celular
+- [x] Páginas de Agenda, Recordatorios e Integraciones
+- [ ] Conectar Google Calendar con su cuenta (necesita su cliente OAuth)
+- [ ] Probar en Windows 11 (lo hace Samuel)
+
 ## Más adelante
 
 - [ ] Elegir licencia del proyecto
-- [ ] Datos para la fase 4: cuenta de Google y proyecto de Cloud, juegos, horario de silencio, hora del resumen de la mañana, rutinas
+- [ ] Datos que faltan: juegos para el modo juego, horario de silencio, hora del resumen de la mañana, rutinas

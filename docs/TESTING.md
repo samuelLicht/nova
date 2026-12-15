@@ -84,6 +84,27 @@ Antes: descarga los modelos en Configuración → Voz y ponte los audífonos.
 13. Cambia a «Ligera» y guarda: la siguiente muestra suena con Kokoro al instante y
     la VRAM de Chatterbox se libera.
 
+### Agenda (fase 4)
+
+1. Di o escribe «agenda gimnasio mañana a las 6». Aparece en Agenda mañana a las
+   6:00 p. m.
+2. Di «mejor a las siete»: el mismo evento pasa a las 7:00, sin duplicarse.
+3. Crea «reunión mañana a las 7 de la noche»: NOVA avisa que se cruza con el gimnasio
+   y Agenda lo marca con «Se cruza».
+4. «Recuérdame tomar agua en 2 minutos»: a los 2 minutos llega la notificación de
+   Windows y NOVA lo dice. «Posponlo 5 minutos» lo mueve.
+5. Pon horas de silencio que incluyan la hora actual y repite: llega la
+   notificación, pero NOVA no habla.
+6. «Anota la tarea pagar el internet para el viernes, prioridad alta», luego
+   «ya pagué el internet»: la tarea sale de la lista.
+7. «Ordena mis descargas por tipo»: primero muestra cuántos archivos van a cada
+   carpeta y pide confirmación.
+8. «Pausa la música» y «siguiente canción» con Spotify abierto.
+9. Integraciones → Google Calendar: pega el ID y el secreto, conecta, autoriza en
+   el navegador. Un evento nuevo aparece en Google Calendar en menos de un minuto
+   y el celular avisa a su hora. Sin internet, crea otro: queda «Esperando 1
+   cambio» y sube solo al volver la conexión.
+
 Sin micrófono (en CI o en un equipo sin audio) se puede probar con archivos:
 `NOVA_FAKE_MIC=orden.wav` usa un WAV de 16 bits como micrófono y
 `NOVA_FAKE_SPEAKER=salida.wav` guarda ahí lo que NOVA dice.

@@ -44,6 +44,12 @@ NOVA tiene tres piezas que corren en el mismo equipo.
 | `chats` | Guarda y lee conversaciones y mensajes, con título a partir del primer mensaje. |
 | `tools` | Herramientas que el modelo puede pedir: esquema, nivel de riesgo, validación y ejecución a través del trait `Host`. |
 | `persona` | Mensaje de sistema con el nombre, la fecha, las carpetas permitidas y las reglas de comportamiento. |
+| `when` | Lee fechas y horas en español («mañana a las 6», «el 15 de enero», «en 20 minutos») y duraciones. |
+| `recurrence` | Repeticiones como subconjunto de RRULE (diaria o semanal, intervalo, días, cantidad, hasta). |
+| `agenda` | Eventos, recordatorios, tareas, avisos pendientes y la cola de cambios para Google, en SQLite (migración 3). Las horas se guardan en UTC. |
+| `actions` | Herramientas de la fase 4: agenda, recordatorios, tareas, multimedia, carpetas, proyectos, notas y ordenar archivos. |
+| `secrets` | Secretos en el Administrador de credenciales de Windows (`NOVA/<clave>`). |
+| `google` | OAuth de escritorio (loopback + PKCE), cliente de Google Calendar y subida de la cola. |
 | `agent` | Un turno completo: guarda el mensaje, habla con el modelo, ejecuta herramientas (hasta 6 rondas), pide confirmación en las peligrosas y emite eventos a la ventana. |
 
 ## Un turno de chat
@@ -59,6 +65,21 @@ NOVA tiene tres piezas que corren en el mismo equipo.
 5. El resultado vuelve al modelo y se repite hasta que conteste sin pedir más.
 6. `chat_cancel` detiene el turno en el siguiente pedazo de texto; lo escrito
    hasta ahí se guarda.
+
+## Agenda y avisos
+
+Un hilo de la app revisa la agenda cada 15 segundos. Cuando toca un aviso (un
+evento que empieza según su aviso, o un recordatorio), muestra una notificación
+de Windows y, fuera de las horas de silencio, NOVA lo dice en voz alta. Cada aviso
+queda en `alerts_fired` para no repetirse. El resumen del día sale una vez al día
+a la hora configurada, o al encender el equipo si estaba apagado.
+
+Si Google Calendar está conectado, cada cambio entra a `sync_queue` (varios
+cambios del mismo elemento se juntan en uno). El mismo hilo sube la cola cada
+minuto o al momento de un cambio. Sin internet se detiene en el primer error y
+lo intenta después; un cambio que falla 20 veces se deja. Los recordatorios se
+suben como eventos de 15 minutos marcados como libres, con aviso emergente, para
+que el celular avise.
 
 ## Voz
 

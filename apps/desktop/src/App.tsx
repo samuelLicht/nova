@@ -3,10 +3,13 @@ import { AnimatePresence, motion } from "motion/react";
 import { TopBar } from "./components/TopBar";
 import { api } from "./lib/api";
 import { accentPalette } from "./lib/color";
+import { Agenda } from "./pages/Agenda";
 import { Chat } from "./pages/Chat";
 import { History } from "./pages/History";
 import { Home } from "./pages/Home";
+import { Integrations } from "./pages/Integrations";
 import { Performance } from "./pages/Performance";
+import { Reminders } from "./pages/Reminders";
 import { Settings } from "./pages/Settings";
 import { Upcoming } from "./pages/Upcoming";
 import { useApp, type PageId } from "./store/app";
@@ -19,6 +22,12 @@ function Page({ page }: { page: PageId }) {
       return <Home />;
     case "chat":
       return <Chat />;
+    case "agenda":
+      return <Agenda />;
+    case "recordatorios":
+      return <Reminders />;
+    case "integraciones":
+      return <Integrations />;
     case "rendimiento":
       return <Performance />;
     case "historial":

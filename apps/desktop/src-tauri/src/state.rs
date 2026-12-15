@@ -22,6 +22,7 @@ pub struct AppState {
     pub sys: Mutex<Option<System>>,
     pub chat: crate::chat::ChatRuntime,
     pub voice: crate::voice::VoiceRuntime,
+    pub agenda: crate::agenda::AgendaRuntime,
 }
 
 impl AppState {
@@ -37,6 +38,7 @@ impl AppState {
             sys: Mutex::new(nova_core::diagnostics::new_system().ok()),
             chat: crate::chat::ChatRuntime::default(),
             voice: crate::voice::VoiceRuntime::default(),
+            agenda: crate::agenda::AgendaRuntime::default(),
         }
     }
 

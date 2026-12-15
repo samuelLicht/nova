@@ -886,6 +886,13 @@ impl<'a> Agenda<'a> {
         Ok(())
     }
 
+    /// Al desconectar Google, lo pendiente ya no se sube.
+    pub fn clear_sync_queue(&self) -> Result<()> {
+        let conn = self.conn();
+        conn.execute("DELETE FROM sync_queue", [])?;
+        Ok(())
+    }
+
     /// Al conectar Google, sube todo lo que ya estaba en la agenda.
     pub fn enqueue_all_for_sync(&self) -> Result<usize> {
         let conn = self.conn();

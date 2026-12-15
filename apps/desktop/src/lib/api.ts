@@ -2,6 +2,16 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   ActionEntry,
+  AgendaAlert,
+  AgendaEvent,
+  AgendaView,
+  EventInput,
+  GoogleStatus,
+  Priority,
+  Reminder,
+  Repeat,
+  SavedEvent,
+  Task,
   ChatEvent,
   Config,
   Conversation,
@@ -56,6 +66,41 @@ export const api = {
   showMain: () => invoke<void>("show_main"),
   onVoiceEvent: (handler: (event: VoiceEvent) => void): Promise<UnlistenFn> =>
     listen<VoiceEvent>("voice-event", (event) => handler(event.payload)),
+
+  agendaView: (days = 14) => invoke<AgendaView>("agenda_view", { days }),
+  agendaEvent: (id: number) => invoke<AgendaEvent | null>("agenda_event", { id }),
+  agendaSaveEvent: (e: EventInput) =>
+    invoke<SavedEvent>("agenda_save_event", {
+      id: e.id,
+      title: e.title,
+      start: e.start,
+      duration: e.duration,
+      repeat: e.repeat,
+      days: e.days,
+      remindMin: e.remindMin,
+      priority: e.priority,
+    }),
+  agendaDeleteEvent: (id: number) => invoke<void>("agenda_delete_event", { id }),
+  reminderSave: (text: string, when: string, repeat: Repeat, days: string | null, priority: Priority) =>
+    invoke<Reminder>("reminder_save", { text, when, repeat, days, priority }),
+  reminderSnooze: (id: number, minutes: number) => invoke<Reminder>("reminder_snooze", { id, minutes }),
+  reminderDelete: (id: number) => invoke<void>("reminder_delete", { id }),
+  taskSave: (title: string, priority: Priority, due: string | null) =>
+    invoke<Task>("task_save", { title, priority, due }),
+  taskDone: (id: number) => invoke<Task>("task_done", { id }),
+  taskDelete: (id: number) => invoke<void>("task_delete", { id }),
+  onAgendaChanged: (handler: () => void): Promise<UnlistenFn> => listen("agenda-changed", () => handler()),
+  onAgendaAlert: (handler: (alert: AgendaAlert) => void): Promise<UnlistenFn> =>
+    listen<AgendaAlert>("agenda-alert", (event) => handler(event.payload)),
+
+  googleStatus: () => invoke<GoogleStatus>("google_status"),
+  googleConnect: (clientId: string, clientSecret: string) =>
+    invoke<void>("google_connect", { clientId, clientSecret }),
+  googleCancel: () => invoke<void>("google_cancel"),
+  googleDisconnect: () => invoke<void>("google_disconnect"),
+  googleSyncNow: () => invoke<void>("google_sync_now"),
+  onGoogleStatus: (handler: () => void): Promise<UnlistenFn> => listen("google-status", () => handler()),
+
   onNavigate: (handler: (page: string) => void): Promise<UnlistenFn> =>
     listen<string>("navigate", (event) => handler(event.payload)),
 };

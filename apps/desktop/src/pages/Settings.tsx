@@ -182,6 +182,36 @@ export function Settings() {
         <VoiceSettings draft={draft} update={update} />
       </Panel>
 
+      <Panel title="Avisos y agenda">
+        <Toggle
+          label="Notificaciones de Windows"
+          description="Para eventos que empiezan y recordatorios."
+          checked={draft.agenda.notify}
+          onChange={(v) => update((c) => (c.agenda.notify = v))}
+        />
+        <Toggle
+          label="Decir los avisos en voz alta"
+          description="Fuera de las horas de silencio."
+          checked={draft.agenda.speak_alerts}
+          onChange={(v) => update((c) => (c.agenda.speak_alerts = v))}
+        />
+        <div className="mt-3 grid grid-cols-3 gap-4">
+          <label className="text-sm">
+            <span className="mb-1.5 block text-fg-3">Resumen del día</span>
+            <input type="time" className={inputClass} value={draft.agenda.daily_summary} onChange={(e) => update((c) => (c.agenda.daily_summary = e.target.value))} />
+          </label>
+          <label className="text-sm">
+            <span className="mb-1.5 block text-fg-3">Silencio desde</span>
+            <input type="time" className={inputClass} value={draft.agenda.quiet_start} onChange={(e) => update((c) => (c.agenda.quiet_start = e.target.value))} />
+          </label>
+          <label className="text-sm">
+            <span className="mb-1.5 block text-fg-3">Hasta</span>
+            <input type="time" className={inputClass} value={draft.agenda.quiet_end} onChange={(e) => update((c) => (c.agenda.quiet_end = e.target.value))} />
+          </label>
+        </div>
+        <p className="mt-2 text-xs text-fg-3">Deja el resumen vacío para apagarlo. En silencio llega la notificación, pero NOVA no habla.</p>
+      </Panel>
+
       <Panel title="Carpetas permitidas">
         <p className="mb-3 text-sm text-fg-2">NOVA solo puede buscar, abrir u organizar archivos dentro de estas carpetas.</p>
         <ul className="space-y-1.5">

@@ -214,6 +214,11 @@ fn run_turn(
     let backend = Ollama::new(&config.ai.ollama_url);
     let toolbox = Toolbox::default();
     let folders = config.permissions.allowed_folders.clone();
+    let notes_dir = app
+        .path()
+        .document_dir()
+        .ok()
+        .map(|d| d.join("NOVA").join("Notas"));
     let now = chrono_now();
     let turn = Turn {
         db: &state.db,
@@ -222,6 +227,8 @@ fn run_turn(
         tools: ToolContext {
             allowed_folders: &folders,
             host: host.as_ref(),
+            db: Some(&state.db),
+            notes_dir: notes_dir.as_deref(),
         },
         confirmer: state.chat.confirms.as_ref(),
         settings: TurnSettings {
@@ -252,6 +259,11 @@ fn run_turn(
                 needs_confirmation: true,
                 ..
             } if source == Source::Voz => crate::voice::ask_on_screen(app),
+            ChatEvent::ToolResult { ok: true, .. } => {
+                // Puede haber cambiado la agenda: la página se refresca y la cola se sube.
+                state.agenda.sync_now_soon();
+                crate::agenda::changed(app);
+            }
             _ => {}
         }
         let _ = app.emit("chat-event", event);

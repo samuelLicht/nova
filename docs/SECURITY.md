@@ -43,10 +43,25 @@ NOVA tiene acceso a tu equipo, así que la seguridad se diseña desde la base.
   información, no órdenes.
 - Todo queda en el historial de acciones con su estado: hecha, falló o cancelada.
 
-## Lo que llega más adelante
+## Google Calendar
 
-- Las credenciales de Google se guardan en el Administrador de credenciales de
-  Windows, no en archivos.
+- Es opcional. Sin conectarlo, la agenda funciona igual en el equipo.
+- El secreto de cliente y el token de actualización se guardan en el
+  Administrador de credenciales de Windows (`NOVA/google_client_secret` y
+  `NOVA/google_refresh_token`). Nunca van a `config.toml`, a la base de datos ni a
+  los registros. En `config.toml` solo queda el ID de cliente, que no es secreto.
+- El permiso pedido es solo `calendar.events`: crear, cambiar y borrar eventos.
+  NOVA no lee tus correos, contactos ni otros calendarios.
+- La autorización usa el flujo de escritorio de Google: el navegador vuelve a
+  `127.0.0.1` en un puerto al azar, con `state` y PKCE (S256).
+- Desconectar revoca el token en Google y lo borra del equipo.
+
+## Archivos
+
+- Ordenar archivos siempre muestra antes una vista previa y pide confirmación. Solo
+  mueve archivos de primer nivel de una carpeta permitida, nunca sobrescribe
+  (añade « (2)») y salta archivos ocultos o que se están descargando.
+- Las notas se crean en `Documentos\NOVA\Notas` y nunca reemplazan una que ya existe.
 
 ## Juegos
 

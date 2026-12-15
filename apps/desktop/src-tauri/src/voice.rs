@@ -199,6 +199,11 @@ pub fn ask_on_screen(app: &AppHandle) {
     let _ = app.emit("navigate", "chat");
 }
 
+/// Dice algo en voz alta si el motor de voz está activo.
+pub fn say(app: &AppHandle, text: &str) {
+    speak(app, text);
+}
+
 fn speak(app: &AppHandle, text: &str) {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let Some(link) = link(app) else { return };

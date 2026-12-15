@@ -50,6 +50,19 @@ proyecto usa [versionado semántico](https://semver.org/lang/es/).
   Se elige en Configuración → Voz («Natural» o «Ligera»), sus modelos se descargan
   desde la app y, si falla o falta memoria, NOVA sigue con Kokoro y lo avisa.
 
+- Agenda local (fase 4): eventos con repetición, prioridad, aviso y detección de
+  choques; recordatorios únicos o recurrentes que se pueden posponer; tareas con
+  fecha límite. Entiende fechas dichas en español y «mejor a las siete» cambia el
+  último evento en vez de duplicarlo.
+- Avisos con notificación de Windows y voz, horas de silencio y resumen del día.
+- Herramientas nuevas: controles multimedia, abrir carpetas y proyectos de
+  programación (en VS Code), notas en Markdown, temporizador y ordenar archivos
+  por tipo o por mes con vista previa y confirmación.
+- Google Calendar opcional: conexión OAuth de escritorio con PKCE, el secreto y el
+  token en el Administrador de credenciales de Windows, cola de cambios sin
+  conexión, y los avisos llegan también al celular.
+- Páginas de Agenda, Recordatorios y tareas, e Integraciones.
+
 ### Cambiado
 
 - El núcleo ahora es una esfera de partículas brillantes en el color de acento,

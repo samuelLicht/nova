@@ -1,3 +1,4 @@
+mod agenda;
 mod chat;
 mod commands;
 mod hotkey;
@@ -36,6 +37,7 @@ pub fn run() {
                 .build(),
         )
         .plugin(hotkey::plugin())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
             Some(vec![MINIMIZED_ARG]),
@@ -66,6 +68,7 @@ pub fn run() {
                 log::warn!("{err}");
             }
             state::start_engine(app.handle().clone());
+            agenda::start(app.handle().clone());
             Ok(())
         })
         // Cerrar la ventana la esconde en la bandeja; NOVA sigue en segundo plano.
@@ -105,6 +108,21 @@ pub fn run() {
             voice::voice_download,
             voice::voice_devices,
             voice::show_main,
+            agenda::agenda_view,
+            agenda::agenda_event,
+            agenda::agenda_save_event,
+            agenda::agenda_delete_event,
+            agenda::reminder_save,
+            agenda::reminder_snooze,
+            agenda::reminder_delete,
+            agenda::task_save,
+            agenda::task_done,
+            agenda::task_delete,
+            agenda::google_status,
+            agenda::google_connect,
+            agenda::google_cancel,
+            agenda::google_disconnect,
+            agenda::google_sync_now,
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar NOVA");
