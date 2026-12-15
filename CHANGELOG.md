@@ -88,6 +88,12 @@ proyecto usa [versionado semántico](https://semver.org/lang/es/).
 - Crear rutinas hablando («crea la rutina estudio que pause la música y abra VS
   Code a las 11:15»): entiende música, abrir apps o páginas, temporizador y
   volumen, y dice qué pasos no sabe poner.
+- Pausa en llamadas (encendida de fábrica): mientras Discord, Teams, Zoom,
+  WhatsApp u otra app de la lista usa el micrófono, NOVA no escucha la frase de
+  activación ni sigue escuchando después de responder. Se sabe por el registro
+  de uso del micrófono de Windows, sin escuchar la llamada.
+- Pausar la escucha a mano: botón en el inicio, casilla en el icono de la
+  bandeja y atajo Ctrl+Alt+N. El atajo para hablarle sigue funcionando.
 
 ### Cambiado
 

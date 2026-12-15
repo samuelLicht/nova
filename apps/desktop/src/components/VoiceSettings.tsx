@@ -243,6 +243,16 @@ export function VoiceSettings({ draft, update }: { draft: Config; update: (fn: (
           />
         </label>
         <label className="text-sm">
+          <span className="mb-1.5 block text-fg-2">Atajo para pausar la escucha</span>
+          <input
+            className={`${inputClass} font-mono`}
+            value={v.pause_hotkey}
+            maxLength={40}
+            placeholder="Ctrl+Alt+N (vacío: sin atajo)"
+            onChange={(e) => update((c) => (c.voice.pause_hotkey = e.target.value))}
+          />
+        </label>
+        <label className="text-sm">
           <span className="mb-1.5 block text-fg-2">Modelo para entenderte</span>
           <select className={inputClass} value={v.stt_model} onChange={(e) => update((c) => (c.voice.stt_model = e.target.value))}>
             {STT_MODELS.map((m) => (
@@ -254,7 +264,7 @@ export function VoiceSettings({ draft, update }: { draft: Config; update: (fn: (
         </label>
       </div>
       <p className="mt-2 text-xs text-fg-3">
-        El atajo funciona aunque NOVA esté minimizada. Una vez para hablar, otra para cancelar o callarla.
+        Los atajos funcionan aunque NOVA esté minimizada. El de hablar: una vez para hablar, otra para cancelar o callarla. El de pausar deja de escuchar «Hey Nova» hasta que lo vuelvas a usar; también está en el icono de la bandeja.
       </p>
 
       <div className="mt-5 rounded-lg border border-line bg-raised p-4 text-sm">

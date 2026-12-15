@@ -18,6 +18,7 @@ import type {
   EmbedStatus,
   EngineStatus,
   GamingStatus,
+  ListeningStatus,
   Intervention,
   Memory,
   MemoryView,
@@ -40,6 +41,10 @@ export const api = {
   gamingStatus: () => invoke<GamingStatus>("gaming_status"),
   onGamingChanged: (handler: (status: GamingStatus) => void): Promise<UnlistenFn> =>
     listen<GamingStatus>("gaming-changed", (event) => handler(event.payload)),
+  listeningStatus: () => invoke<ListeningStatus>("listening_status"),
+  listeningSetPaused: (paused: boolean) => invoke<ListeningStatus>("listening_set_paused", { paused }),
+  onListeningChanged: (handler: (status: ListeningStatus) => void): Promise<UnlistenFn> =>
+    listen<ListeningStatus>("listening-status", (event) => handler(event.payload)),
   memoryList: () => invoke<MemoryView>("memory_list"),
   memoryStatus: () => invoke<EmbedStatus>("memory_status"),
   memorySave: (id: number | null, text: string, kind: string) => invoke<Memory>("memory_save", { id, text, kind }),

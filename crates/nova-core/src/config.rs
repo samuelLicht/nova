@@ -88,6 +88,14 @@ pub struct VoiceConfig {
     pub conversation_secs: u32,
     /// Atajo global para hablar sin frase de activación.
     pub hotkey: String,
+    /// Atajo global para pausar o reanudar la escucha de la frase de
+    /// activación. Vacío: sin atajo.
+    pub pause_hotkey: String,
+    /// No escuchar la frase de activación mientras una app de llamadas usa
+    /// el micrófono, para no despertarse con las voces de la llamada.
+    pub pause_in_calls: bool,
+    /// Apps de llamadas que pausan la escucha.
+    pub call_apps: Vec<String>,
     /// Núcleo pequeño sobre las demás ventanas mientras NOVA escucha o habla.
     pub floating_core: bool,
     /// Whisper que reconoce la frase de activación (en la CPU).
@@ -115,6 +123,12 @@ impl Default for VoiceConfig {
             speak_replies: true,
             conversation_secs: 8,
             hotkey: "Ctrl+Shift+Space".into(),
+            pause_hotkey: "Ctrl+Alt+N".into(),
+            pause_in_calls: true,
+            call_apps: crate::calls::DEFAULT_CALL_APPS
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
             floating_core: true,
             wake_model: "base".into(),
             stt_model: "large-v3-turbo".into(),
@@ -348,6 +362,22 @@ impl Config {
                 "la velocidad de la voz debe estar entre 0,6 y 1,6".into(),
             ));
         }
+        if self.voice.call_apps.len() > crate::calls::MAX_CALL_APPS {
+            return Err(NovaError::Config(format!(
+                "la lista de apps de llamadas acepta hasta {} nombres",
+                crate::calls::MAX_CALL_APPS
+            )));
+        }
+        if let Some(bad) = self
+            .voice
+            .call_apps
+            .iter()
+            .find(|a| !crate::calls::valid_app_name(a))
+        {
+            return Err(NovaError::Config(format!(
+                "«{bad}» no es un nombre de app válido: usa solo letras, números o guiones"
+            )));
+        }
         for model in [&self.voice.wake_model, &self.voice.stt_model] {
             if !WHISPER_MODELS.contains(&model.as_str()) {
                 return Err(NovaError::Config(format!(
@@ -377,6 +407,17 @@ impl Config {
         let hotkey = self.voice.hotkey.trim();
         if hotkey.is_empty() || hotkey.len() > 40 {
             return Err(NovaError::Config("el atajo de voz no es válido".into()));
+        }
+        let pause = self.voice.pause_hotkey.trim();
+        if pause.len() > 40 {
+            return Err(NovaError::Config(
+                "el atajo para pausar no es válido".into(),
+            ));
+        }
+        if !pause.is_empty() && pause.eq_ignore_ascii_case(hotkey) {
+            return Err(NovaError::Config(
+                "el atajo para pausar tiene que ser distinto al de hablar".into(),
+            ));
         }
         for folder in &self.permissions.allowed_folders {
             if !folder.is_absolute() {
@@ -483,6 +524,8 @@ mod tests {
         assert_eq!(config.user.timezone, "America/Bogota");
         assert_eq!(config.voice.wake_phrases, vec!["hey nova", "oye nova"]);
         assert!(config.voice.wake_strict);
+        assert!(config.voice.pause_in_calls);
+        assert!(config.voice.call_apps.iter().any(|a| a == "discord"));
     }
 
     #[test]
@@ -543,7 +586,10 @@ mod tests {
         config.voice.wake_phrases = vec!["  ".into()];
         assert!(config.validate().is_err());
 
-        let bad_voice: [fn(&mut VoiceConfig); 7] = [
+        let bad_voice: [fn(&mut VoiceConfig); 10] = [
+            |v| v.pause_hotkey = "ctrl+shift+space".into(),
+            |v| v.call_apps = vec![r"C:\discord.exe".into()],
+            |v| v.call_apps = vec!["app".into(); 21],
             |v| v.tts_voice = "af_heart".into(),
             |v| v.tts_engine = "piper".into(),
             |v| v.tts_speed = 3.0,

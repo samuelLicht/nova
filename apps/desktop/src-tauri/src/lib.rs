@@ -3,6 +3,7 @@ mod chat;
 mod commands;
 mod gaming;
 mod hotkey;
+mod listening;
 mod smart;
 mod state;
 mod tray;
@@ -72,6 +73,7 @@ pub fn run() {
             }
             state::start_engine(app.handle().clone());
             agenda::start(app.handle().clone());
+            listening::start(app.handle().clone());
             Ok(())
         })
         // Cerrar la ventana la esconde en la bandeja; NOVA sigue en segundo plano.
@@ -127,6 +129,8 @@ pub fn run() {
             agenda::google_disconnect,
             agenda::google_sync_now,
             gaming::gaming_status,
+            listening::listening_status,
+            listening::listening_set_paused,
             smart::memory_list,
             smart::memory_status,
             smart::memory_save,

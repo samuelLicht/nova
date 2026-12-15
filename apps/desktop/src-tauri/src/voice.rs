@@ -92,6 +92,13 @@ pub fn configure(app: &AppHandle) {
         // Jugando, la voz natural suelta la GPU y se habla con la ligera.
         settings["engine"] = json!("kokoro");
     }
+    if crate::listening::paused() {
+        // En pausa (a mano o por una llamada) no se escucha la frase ni se
+        // sigue escuchando después de responder: las voces de la llamada
+        // pasarían por órdenes. El atajo sigue funcionando.
+        settings["passive"] = json!(false);
+        settings["follow_up"] = json!(0);
+    }
     link.send(json!({ "type": "voice_configure", "settings": settings }));
 }
 

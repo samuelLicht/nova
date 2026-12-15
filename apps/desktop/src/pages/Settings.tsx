@@ -4,6 +4,7 @@ import { Panel } from "../components/Panel";
 import { Toggle } from "../components/Toggle";
 import { VoiceSettings } from "../components/VoiceSettings";
 import { ACCENT_PRESETS, parseHex } from "../lib/color";
+import { parseCallApps } from "../lib/listening";
 import type { Config, PerformanceProfile } from "../lib/types";
 import { useApp } from "../store/app";
 
@@ -149,6 +150,28 @@ export function Settings() {
           checked={draft.voice.wake_strict}
           onChange={(v) => update((c) => (c.voice.wake_strict = v))}
         />
+        <Toggle
+          label="Pausar en llamadas"
+          description="Mientras Discord u otra app de llamadas usa el micrófono, NOVA no escucha «Hey Nova» para no despertarse con las voces de la llamada. El atajo para hablarle sigue funcionando."
+          checked={draft.voice.pause_in_calls}
+          onChange={(v) => update((c) => (c.voice.pause_in_calls = v))}
+        />
+        {draft.voice.pause_in_calls && (
+          <label className="mt-2 block text-sm">
+            <span className="mb-1.5 block text-fg-2">Apps de llamadas</span>
+            <input
+              key={saved?.voice.call_apps.join(",")}
+              className={inputClass}
+              defaultValue={draft.voice.call_apps.join(", ")}
+              placeholder="discord, teams, zoom"
+              onBlur={(e) => {
+                const apps = parseCallApps(e.target.value);
+                update((c) => (c.voice.call_apps = apps));
+              }}
+            />
+            <span className="mt-1 block text-xs text-fg-3">Separadas por comas. Basta con una parte del nombre del programa.</span>
+          </label>
+        )}
         <Toggle
           label="Sonido al activarse"
           checked={draft.voice.activation_sound}

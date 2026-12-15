@@ -6,6 +6,7 @@
 pub mod actions;
 pub mod agenda;
 pub mod agent;
+pub mod calls;
 pub mod chats;
 pub mod config;
 pub mod db;

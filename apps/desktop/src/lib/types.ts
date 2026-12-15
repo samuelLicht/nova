@@ -19,6 +19,11 @@ export interface Config {
     /** Segundos que sigue escuchando después de responder; 0 lo apaga. */
     conversation_secs: number;
     hotkey: string;
+    /** Atajo para pausar o reanudar la escucha; vacío: sin atajo. */
+    pause_hotkey: string;
+    /** No escuchar la frase mientras una app de llamadas usa el micrófono. */
+    pause_in_calls: boolean;
+    call_apps: string[];
     floating_core: boolean;
     wake_model: string;
     stt_model: string;
@@ -51,6 +56,14 @@ export interface GamingStatus {
   process: string | null;
   game: string | null;
   manual: boolean;
+}
+
+export interface ListeningStatus {
+  /** Pausada a mano. */
+  manual: boolean;
+  /** App de llamadas con el micrófono, si pausó la escucha. */
+  call: string | null;
+  paused: boolean;
 }
 
 export type InitiativeLevel = "apagada" | "baja" | "normal" | "alta";

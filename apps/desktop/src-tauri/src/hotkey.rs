@@ -1,4 +1,5 @@
-//! Atajo global de voz: funciona aunque NOVA esté en segundo plano.
+//! Atajos globales: hablarle a NOVA y pausar la escucha. Funcionan aunque
+//! NOVA esté en segundo plano.
 //!
 //! Usa RegisterHotKey de Windows por medio del plugin: no lee el teclado ni
 //! toca otros programas, así no choca con los antitrampas de los juegos.
@@ -11,8 +12,13 @@ use crate::state::AppState;
 
 pub fn plugin() -> TauriPlugin<Wry> {
     Builder::new()
-        .with_handler(|app, _shortcut, event| {
-            if event.state == ShortcutState::Pressed {
+        .with_handler(|app, shortcut, event| {
+            if event.state != ShortcutState::Pressed {
+                return;
+            }
+            if pause_shortcut(app).is_some_and(|p| p.id() == shortcut.id()) {
+                crate::listening::toggle_manual(app);
+            } else {
                 crate::voice::toggle(app);
             }
         })
@@ -31,22 +37,56 @@ pub fn parse(text: &str) -> Result<Shortcut, String> {
     Ok(shortcut)
 }
 
-/// Registra el atajo guardado en la configuración, reemplazando el anterior.
-pub fn apply<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+/// El atajo para pausar la escucha, si hay uno válido.
+fn pause_shortcut<R: Runtime>(app: &AppHandle<R>) -> Option<Shortcut> {
     let text = app
         .state::<AppState>()
         .config
         .lock()
         .unwrap()
         .voice
-        .hotkey
+        .pause_hotkey
         .clone();
-    let shortcut = parse(&text)?;
+    if text.trim().is_empty() {
+        return None;
+    }
+    parse(&text).ok()
+}
+
+/// Registra los atajos guardados en la configuración, reemplazando los
+/// anteriores. Si uno no se puede, el otro igual queda.
+pub fn apply<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
+    let (talk, pause) = {
+        let state = app.state::<AppState>();
+        let config = state.config.lock().unwrap();
+        (
+            config.voice.hotkey.clone(),
+            config.voice.pause_hotkey.clone(),
+        )
+    };
     let shortcuts = app.global_shortcut();
     let _ = shortcuts.unregister_all();
-    shortcuts.register(shortcut).map_err(|e| {
-        format!("No pude registrar el atajo {text}: puede que otro programa ya lo use ({e}).")
-    })
+    let mut errors = Vec::new();
+    for text in [talk, pause] {
+        if text.trim().is_empty() {
+            continue;
+        }
+        let registered = parse(&text).and_then(|shortcut| {
+            shortcuts.register(shortcut).map_err(|e| {
+                format!(
+                    "No pude registrar el atajo {text}: puede que otro programa ya lo use ({e})."
+                )
+            })
+        });
+        if let Err(e) = registered {
+            errors.push(e);
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join(" "))
+    }
 }
 
 #[cfg(test)]

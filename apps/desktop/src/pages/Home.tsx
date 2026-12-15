@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import { Mic, MessageSquare, RotateCw } from "lucide-react";
+import { Ear, EarOff, Mic, MessageSquare, RotateCw } from "lucide-react";
 import { Core } from "../components/Core";
 import { EngineBadge } from "../components/EngineBadge";
 import { Panel } from "../components/Panel";
 import { useCoreState } from "../hooks/useCoreState";
 import { api } from "../lib/api";
 import { CORE_LABELS, VOICE_LABELS } from "../lib/coreState";
+import { homeLine, pauseLabel } from "../lib/listening";
+import type { ListeningStatus } from "../lib/types";
 import { formatMb, greeting, longDate } from "../lib/time";
 import { useApp } from "../store/app";
 import { useVoice } from "../store/voice";
@@ -17,6 +19,20 @@ function useNow(intervalMs = 30_000) {
     return () => window.clearInterval(id);
   }, [intervalMs]);
   return now;
+}
+
+function useListening() {
+  const [status, setStatus] = useState<ListeningStatus | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void api.listeningStatus().then((s) => alive && setStatus(s)).catch(() => undefined);
+    const off = api.onListeningChanged((s) => setStatus(s));
+    return () => {
+      alive = false;
+      void off.then((fn) => fn());
+    };
+  }, []);
+  return [status, setStatus] as const;
 }
 
 export function Home() {
@@ -34,6 +50,8 @@ export function Home() {
   const connected = useVoice((s) => s.connected);
   const hotkey = config?.voice.hotkey ?? "Ctrl+Shift+Space";
   const passive = config?.voice.passive_listening ?? true;
+  const pauseHotkey = config?.voice.pause_hotkey ?? "";
+  const [listening, setListening] = useListening();
   const coreShown = engine.state === "fallo" ? "error" : core;
 
   return (
@@ -45,9 +63,7 @@ export function Home() {
             {greeting(now, tz)}, {config?.user.nickname ?? "Sam"}.
           </h1>
           <p className="mt-3 max-w-md text-fg-2">
-            {passive
-              ? `Estoy en segundo plano. Dime «Hey Nova» u «Oye Nova», usa ${hotkey} o escríbeme.`
-              : `Estoy en segundo plano con el micrófono apagado. Usa ${hotkey} para hablarme o escríbeme.`}
+            {homeLine(listening, passive, hotkey)}
           </p>
           <div className="mt-5 flex gap-2">
             <button
@@ -67,6 +83,22 @@ export function Home() {
               <Mic size={16} strokeWidth={1.9} />
               {voice === "escuchando" ? "Dejar de escuchar" : voice === "hablando" ? "Callar" : "Hablarle"}
             </button>
+            {passive && (
+              <button
+                type="button"
+                aria-pressed={listening?.manual ?? false}
+                onClick={() =>
+                  void api
+                    .listeningSetPaused(!(listening?.manual ?? false))
+                    .then(setListening)
+                    .catch(() => undefined)
+                }
+                className="flex items-center gap-2 rounded-lg border border-line px-4 py-2 text-sm text-fg-2 hover:text-fg"
+              >
+                {listening?.manual ? <Ear size={16} strokeWidth={1.9} /> : <EarOff size={16} strokeWidth={1.9} />}
+                {pauseLabel(listening, pauseHotkey)}
+              </button>
+            )}
           </div>
         </div>
         <div className="flex flex-col items-center gap-3 pr-10">
