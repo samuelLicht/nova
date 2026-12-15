@@ -137,9 +137,10 @@ Antes: descarga los modelos en Configuración → Voz y ponte los audífonos.
    cargar sola.
 4. Pestaña Rendimiento: el consumo de NOVA se parece a la suma de sus
    procesos en el Administrador de tareas (incluye WebView2 y la voz).
-5. `pnpm build` dentro de `apps/desktop` genera
-   `NOVA_0.1.0_x64-setup.exe`; instálalo, ábrelo desde el menú Inicio y revisa
-   que la voz arranque.
+5. `pnpm build` en la carpeta raíz del proyecto (no en `apps/desktop`, que solo
+   arma la interfaz) genera
+   `target\release\bundle\nsis\NOVA_0.1.0_x64-setup.exe`; instálalo, ábrelo
+   desde el menú Inicio y revisa que la voz arranque.
 
 Sin micrófono (en CI o en un equipo sin audio) se puede probar con archivos:
 `NOVA_FAKE_MIC=orden.wav` usa un WAV de 16 bits como micrófono y

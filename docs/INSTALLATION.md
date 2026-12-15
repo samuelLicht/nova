@@ -65,7 +65,8 @@ instalador que generas en tu PC (ver «Instalador» más abajo).
 
 ## Instalador
 
-Con los pasos de arriba hechos, genera el instalador en tu PC:
+Con los pasos de arriba hechos, genera el instalador en tu PC desde la carpeta
+raíz del proyecto (la que tiene `services` y `apps`, no `apps\desktop`):
 
 ```powershell
 pnpm build
