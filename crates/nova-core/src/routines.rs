@@ -514,6 +514,7 @@ mod tests {
             db: Some(&db),
             notes_dir: None,
             embedder: None,
+            music: None,
         };
         let routine = Routine {
             id: 1,

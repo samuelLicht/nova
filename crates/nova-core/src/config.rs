@@ -27,6 +27,14 @@ pub struct Config {
     pub agenda: AgendaConfig,
     pub proactive: ProactiveConfig,
     pub gaming: GamingConfig,
+    pub spotify: SpotifyConfig,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct SpotifyConfig {
+    /// Id de cliente de la app de desarrollador de Spotify del usuario.
+    pub client_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -404,6 +412,12 @@ impl Config {
                 "el id de cliente de Google debe terminar en .apps.googleusercontent.com".into(),
             ));
         }
+        let spotify = self.spotify.client_id.trim();
+        if !spotify.is_empty() && !crate::spotify::valid_client_id(spotify) {
+            return Err(NovaError::Config(
+                "el id de cliente de Spotify son 32 letras y números".into(),
+            ));
+        }
         let hotkey = self.voice.hotkey.trim();
         if hotkey.is_empty() || hotkey.len() > 40 {
             return Err(NovaError::Config("el atajo de voz no es válido".into()));
@@ -581,6 +595,12 @@ mod tests {
         config.ai.model = String::new();
         config.ai.context_tokens = 512;
         assert!(config.validate().is_err());
+
+        let mut config = Config::default();
+        config.spotify.client_id = "no-es-un-id".into();
+        assert!(config.validate().is_err());
+        config.spotify.client_id = "0123456789abcdef0123456789abcdef".into();
+        assert!(config.validate().is_ok());
 
         let mut config = Config::default();
         config.voice.wake_phrases = vec!["  ".into()];

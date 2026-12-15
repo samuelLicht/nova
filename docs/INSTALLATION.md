@@ -173,6 +173,24 @@ conectar cada 7 días. Para evitarlo, en la pantalla de consentimiento pulsa
 **Publicar app**; con el permiso de calendario no hace falta verificación para uso
 personal.
 
+## Spotify (opcional)
+
+Para que NOVA ponga música cuando se la pides. Controlar la reproducción pide
+una cuenta Spotify Premium; la app de desarrollador es gratis.
+
+1. Entra a <https://developer.spotify.com/dashboard> con tu cuenta y crea una
+   app. Marca «Web API».
+2. En «Redirect URIs» agrega exactamente `http://127.0.0.1:43821/callback`.
+3. Copia el «Client ID» (32 letras y números).
+4. En NOVA, abre Integraciones → Spotify, pega el Client ID y pulsa «Conectar
+   con Spotify». Acepta en el navegador.
+
+Si Spotify responde que tu cuenta no puede usar la app, agrega tu correo en
+«User Management» de la app. Sin conectar, NOVA igual abre Spotify con la
+búsqueda y tú le das play. El permiso se guarda en el Administrador de
+credenciales; para quitarlo del todo, usa «Desconectar» y luego quita la app
+en la página de tu cuenta de Spotify (Apps).
+
 ## Dónde quedan los datos
 
 `%APPDATA%\dev.samuellicht.nova\` guarda `config.toml`, `nova.db` y los registros.

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CalendarCheck, ExternalLink, Link2Off, LoaderCircle, RefreshCw } from "lucide-react";
 import { buttonClass, errorText, inputClass, primaryClass } from "../components/fields";
 import { Panel } from "../components/Panel";
+import { SpotifyPanel } from "../components/SpotifyPanel";
 import { api } from "../lib/api";
 import type { GoogleStatus } from "../lib/types";
 import { useApp } from "../store/app";
@@ -176,8 +177,10 @@ export function Integrations() {
         )}
       </Panel>
 
+      <SpotifyPanel />
+
       <Panel title="Próximamente">
-        <p className="text-sm text-fg-3">Spotify, GitHub y otras, una por una y siempre en planes gratis.</p>
+        <p className="text-sm text-fg-3">GitHub y otras, una por una y siempre en planes gratis.</p>
       </Panel>
     </div>
   );

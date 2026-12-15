@@ -94,6 +94,10 @@ proyecto usa [versionado semántico](https://semver.org/lang/es/).
   de uso del micrófono de Windows, sin escuchar la llamada.
 - Pausar la escucha a mano: botón en el inicio, casilla en el icono de la
   bandeja y atajo Ctrl+Alt+N. El atajo para hablarle sigue funcionando.
+- Poner música («ponme música de Francesc Limon»): con Spotify conectado en
+  Integraciones (Web API con PKCE, app de desarrollador propia, cuenta Premium)
+  la busca y la pone; si Spotify está cerrado lo abre y espera. Sin conectar,
+  abre Spotify o YouTube Music con la búsqueda.
 
 ### Cambiado
 

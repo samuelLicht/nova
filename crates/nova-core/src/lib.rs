@@ -25,6 +25,7 @@ pub mod recurrence;
 pub mod routines;
 pub mod secrets;
 mod smart_tools;
+pub mod spotify;
 pub mod tools;
 pub mod voice_link;
 pub mod volume;

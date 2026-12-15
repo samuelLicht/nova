@@ -131,6 +131,8 @@ pub struct ToolContext<'a> {
     pub notes_dir: Option<&'a Path>,
     /// Para buscar recuerdos por significado; sin él se busca por palabras.
     pub embedder: Option<&'a dyn crate::memory::Embedder>,
+    /// Spotify conectado, para poner música. Sin él solo se abre la búsqueda.
+    pub music: Option<&'a dyn crate::spotify::MusicPlayer>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -297,6 +299,36 @@ static TOOLS: &[ToolSpec] = &[
         }],
     },
     ToolSpec {
+        name: "poner_musica",
+        label: "Poner música",
+        description: "Pone música en Spotify: un artista, canción, álbum o playlist («ponme \
+                      música de Francesc Limon», «pon Bohemian Rhapsody»). Si Spotify no está \
+                      conectado en NOVA, abre la búsqueda y el usuario le da play. Con donde \
+                      youtube abre la búsqueda en YouTube Music. Para pausar o pasar de \
+                      canción usa multimedia.",
+        risk: Risk::Cambio,
+        params: &[
+            Param {
+                name: "busqueda",
+                description: "Qué poner: artista, canción, álbum o playlist, como lo dijo.",
+                kind: ParamKind::Text,
+                required: true,
+            },
+            Param {
+                name: "tipo",
+                description: "cancion, artista, album o playlist si lo dijo; si no, nada.",
+                kind: ParamKind::OneOf(&["cancion", "artista", "album", "playlist"]),
+                required: false,
+            },
+            Param {
+                name: "donde",
+                description: "spotify o youtube. spotify si no se dice.",
+                kind: ParamKind::OneOf(&["spotify", "youtube"]),
+                required: false,
+            },
+        ],
+    },
+    ToolSpec {
         name: "buscar_web",
         label: "Buscar en la web",
         description: "Abre una búsqueda de Google en el navegador con el texto dado.",
@@ -450,6 +482,7 @@ impl Toolbox {
             "abrir_app" => abrir_app(text("app"), ctx),
             "abrir_web" => abrir_web(text("url"), ctx),
             "buscar_web" => buscar_web(text("consulta"), ctx),
+            "poner_musica" => poner_musica(text("busqueda"), text("tipo"), text("donde"), ctx),
             "cerrar_app" => cerrar_app(text("proceso"), ctx),
             "volumen" => volumen(text("accion"), args.get("nivel"), ctx),
             other => crate::actions::execute(other, args, ctx)
@@ -679,6 +712,81 @@ fn percent_encode(text: &str) -> String {
         }
     }
     out
+}
+
+/// Dirección que abre la búsqueda de música en la app o en la web.
+pub fn music_search_target(query: &str, place: &str) -> OpenTarget {
+    let encoded = percent_encode(query.trim());
+    if place == "youtube" {
+        OpenTarget::Uri(format!("https://music.youtube.com/search?q={encoded}"))
+    } else {
+        OpenTarget::Uri(format!("spotify:search:{}", encoded.replace('+', "%20")))
+    }
+}
+
+/// Cuánto se espera a que Spotify aparezca después de abrirlo.
+const SPOTIFY_WAIT: std::time::Duration = std::time::Duration::from_secs(15);
+
+fn poner_musica(query: &str, kind: &str, place: &str, ctx: &ToolContext) -> Result<ToolOutcome> {
+    use crate::spotify::{PlayError, SearchKind};
+    let query = query.trim();
+    if query.is_empty() {
+        return Err(NovaError::Tool("falta qué música poner".into()));
+    }
+    let search_only = |app: &str, why: &str| -> Result<ToolOutcome> {
+        let place = if app == "YouTube Music" {
+            "youtube"
+        } else {
+            "spotify"
+        };
+        ctx.host.open(&music_search_target(query, place))?;
+        Ok(ToolOutcome::ok(
+            format!("Busqué «{query}» en {app}"),
+            format!(
+                "Se abrió {app} con los resultados de «{query}», pero no suena todavía: {why} \
+                 Dile que le dé play al que quiera."
+            ),
+        ))
+    };
+    if place == "youtube" {
+        return search_only("YouTube Music", "en YouTube Music NOVA solo puede buscar.");
+    }
+    let Some(player) = ctx.music else {
+        return search_only(
+            "Spotify",
+            "Spotify no está conectado en NOVA (se conecta en Integraciones).",
+        );
+    };
+    let kind = SearchKind::parse(kind);
+    let mut opened = false;
+    let started = std::time::Instant::now();
+    loop {
+        match player.play(query, kind) {
+            Ok(pick) => {
+                return Ok(ToolOutcome::ok(
+                    format!("Puse {} en Spotify", pick.name),
+                    format!("Ya suena en Spotify: {} ({}).", pick.name, pick.kind),
+                ))
+            }
+            Err(PlayError::NotFound) => {
+                return Ok(ToolOutcome::fail(format!(
+                    "Spotify no encontró nada con «{query}»"
+                )))
+            }
+            Err(PlayError::NoDevice) if started.elapsed() < SPOTIFY_WAIT => {
+                // Spotify cerrado: se abre y se espera a que aparezca.
+                if !opened {
+                    ctx.host.open(&OpenTarget::Uri("spotify:".into()))?;
+                    opened = true;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(1500));
+            }
+            Err(PlayError::NoDevice) => {
+                return search_only("Spotify", "Spotify no apareció como reproductor a tiempo.")
+            }
+            Err(PlayError::Other(e)) => return Err(e),
+        }
+    }
 }
 
 fn buscar_web(query: &str, ctx: &ToolContext) -> Result<ToolOutcome> {
@@ -941,6 +1049,7 @@ pub mod testing {
 mod tests {
     use super::testing::FakeHost;
     use super::*;
+    use std::sync::Mutex;
 
     fn run(tool: &str, args: Value, host: &FakeHost, folders: &[PathBuf]) -> ToolOutcome {
         let tb = Toolbox::default();
@@ -950,9 +1059,105 @@ mod tests {
             db: None,
             notes_dir: None,
             embedder: None,
+            music: None,
         };
         let clean = tb.validate(tool, &args).unwrap();
         tb.execute(tool, &clean, &ctx)
+    }
+
+    /// Spotify falso: la primera vez puede no estar abierto.
+    struct FakePlayer {
+        closed_first: Mutex<bool>,
+        asked: Mutex<Vec<(String, crate::spotify::SearchKind)>>,
+    }
+
+    impl crate::spotify::MusicPlayer for FakePlayer {
+        fn play(
+            &self,
+            query: &str,
+            kind: crate::spotify::SearchKind,
+        ) -> std::result::Result<crate::spotify::Pick, crate::spotify::PlayError> {
+            self.asked.lock().unwrap().push((query.to_string(), kind));
+            if std::mem::take(&mut *self.closed_first.lock().unwrap()) {
+                return Err(crate::spotify::PlayError::NoDevice);
+            }
+            if query == "nada" {
+                return Err(crate::spotify::PlayError::NotFound);
+            }
+            Ok(crate::spotify::Pick {
+                kind: "artista",
+                name: "Francesc Limon".into(),
+                body: json!({ "context_uri": "spotify:artist:fl" }),
+            })
+        }
+    }
+
+    fn play(args: Value, host: &FakeHost, player: Option<&FakePlayer>) -> ToolOutcome {
+        let tb = Toolbox::default();
+        let ctx = ToolContext {
+            allowed_folders: &[],
+            host,
+            db: None,
+            notes_dir: None,
+            embedder: None,
+            music: player.map(|p| p as &dyn crate::spotify::MusicPlayer),
+        };
+        let clean = tb.validate("poner_musica", &args).unwrap();
+        tb.execute("poner_musica", &clean, &ctx)
+    }
+
+    #[test]
+    fn plays_music_on_spotify_when_connected() {
+        let host = FakeHost::default();
+        let player = FakePlayer {
+            closed_first: Mutex::new(true),
+            asked: Mutex::default(),
+        };
+        let out = play(
+            json!({ "busqueda": "Francesc Limon", "tipo": "artista" }),
+            &host,
+            Some(&player),
+        );
+        assert!(out.ok, "{}", out.summary);
+        assert_eq!(out.summary, "Puse Francesc Limon en Spotify");
+        // Spotify estaba cerrado: se abrió y se volvió a pedir.
+        assert_eq!(
+            host.opened.lock().unwrap().as_slice(),
+            [OpenTarget::Uri("spotify:".into())]
+        );
+        let asked = player.asked.lock().unwrap();
+        assert_eq!(asked.len(), 2);
+        assert_eq!(asked[0].1, crate::spotify::SearchKind::Artist);
+        drop(asked);
+
+        let missing = play(
+            json!({ "busqueda": "nada" }),
+            &FakeHost::default(),
+            Some(&player),
+        );
+        assert!(!missing.ok);
+    }
+
+    #[test]
+    fn opens_the_search_when_spotify_is_not_connected() {
+        let host = FakeHost::default();
+        let out = play(json!({ "busqueda": "Francesc Limon" }), &host, None);
+        assert!(out.ok);
+        assert!(out.content.contains("no suena todavía"));
+        assert_eq!(
+            host.opened.lock().unwrap()[0],
+            OpenTarget::Uri("spotify:search:Francesc%20Limon".into())
+        );
+        let host = FakeHost::default();
+        play(
+            json!({ "busqueda": "Bad Bunny", "donde": "youtube" }),
+            &host,
+            None,
+        );
+        assert_eq!(
+            host.opened.lock().unwrap()[0],
+            OpenTarget::Uri("https://music.youtube.com/search?q=Bad+Bunny".into())
+        );
     }
 
     #[test]

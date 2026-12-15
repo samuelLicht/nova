@@ -4,6 +4,7 @@ mod commands;
 mod gaming;
 mod hotkey;
 mod listening;
+mod music;
 mod smart;
 mod state;
 mod tray;
@@ -131,6 +132,10 @@ pub fn run() {
             gaming::gaming_status,
             listening::listening_status,
             listening::listening_set_paused,
+            music::spotify_status,
+            music::spotify_connect,
+            music::spotify_cancel,
+            music::spotify_disconnect,
             smart::memory_list,
             smart::memory_status,
             smart::memory_save,

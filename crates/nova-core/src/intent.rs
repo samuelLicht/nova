@@ -13,6 +13,7 @@ const OPEN: &[&str] = &[
     "ensen", "visit",
 ];
 const SEARCH: &[&str] = &["busc", "googl", "investig", "search"];
+const LISTEN: &[&str] = &["escuch", "reproduc", "suen", "spotify", "youtube"];
 const CLOSE: &[&str] = &[
     "cierr", "cerr", "mata", "termin", "close", "kill", "quit", "sal", "salte", "apag",
 ];
@@ -124,6 +125,7 @@ fn triggers(tool: &str) -> Option<Vec<&'static [&'static str]>> {
     Some(match tool {
         "abrir_app" | "abrir_archivo" | "abrir_web" => vec![OPEN],
         "buscar_web" => vec![SEARCH, OPEN],
+        "poner_musica" => vec![SEARCH, OPEN, MEDIA, LISTEN],
         "cerrar_app" => vec![CLOSE],
         "volumen" => vec![VOLUME],
         "agenda_crear" | "recordatorio_crear" | "tarea_crear" | "temporizador" => vec![SCHEDULE],
@@ -177,6 +179,7 @@ const ACTION_TOOLS: &[&str] = &[
     "abrir_archivo",
     "abrir_web",
     "buscar_web",
+    "poner_musica",
     "cerrar_app",
     "volumen",
     "agenda_crear",
@@ -380,6 +383,9 @@ mod tests {
         assert!(ok("rutina_ejecutar", "activa el modo noche"));
         assert!(ok("rutina_crear", "crea una rutina que se llame estudio"));
         assert!(ok("rutina_crear", "Configuralo ahora."));
+        assert!(ok("poner_musica", "Abre Spotify y busca Francesc Limon."));
+        assert!(ok("poner_musica", "quiero escuchar algo de Bad Bunny"));
+        assert!(ok("poner_musica", "ponme música de Francesc Limon"));
     }
 
     #[test]

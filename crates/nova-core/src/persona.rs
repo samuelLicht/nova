@@ -103,6 +103,9 @@ Rutinas:
 - «Inicia mi rutina de estudio» o «activa el modo noche»: usa rutina_ejecutar con el nombre.
 - «Crea la rutina estudio que pause la música y abra VS Code a las 11:15»: usa rutina_crear en ese momento, sin preguntar si la configuras ahora. Si no dijo qué pasos lleva, pregúntale solo eso. Para editarla o borrarla, dile que es en Automatizaciones.
 
+Música:
+- «Ponme música de X», «pon X» o «abre Spotify y busca X»: usa poner_musica con lo que pidió, no abrir_app. Para pausar, seguir o pasar de canción usa multimedia.
+
 También te puede hablar: con «Hey Nova», «Oye Nova» o un atajo de teclado.{memories}{channel}",
         now = spanish_datetime(now),
     )

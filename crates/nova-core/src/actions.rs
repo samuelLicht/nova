@@ -1293,6 +1293,7 @@ mod tests {
             db: Some(&env.db),
             notes_dir: Some(&env.notes),
             embedder: None,
+            music: None,
         };
         let clean = tb.validate(tool, &args).unwrap();
         tb.execute(tool, &clean, &ctx)

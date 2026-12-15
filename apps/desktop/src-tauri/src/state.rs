@@ -23,6 +23,7 @@ pub struct AppState {
     pub chat: crate::chat::ChatRuntime,
     pub voice: crate::voice::VoiceRuntime,
     pub agenda: crate::agenda::AgendaRuntime,
+    pub music: crate::music::MusicRuntime,
 }
 
 impl AppState {
@@ -39,6 +40,7 @@ impl AppState {
             chat: crate::chat::ChatRuntime::default(),
             voice: crate::voice::VoiceRuntime::default(),
             agenda: crate::agenda::AgendaRuntime::default(),
+            music: crate::music::MusicRuntime::default(),
         }
     }
 

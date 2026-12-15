@@ -44,6 +44,7 @@ export interface Config {
   agenda: AgendaConfig;
   proactive: ProactiveConfig;
   gaming: GamingConfig;
+  spotify: { client_id: string };
 }
 
 export interface GamingConfig {
@@ -56,6 +57,14 @@ export interface GamingStatus {
   process: string | null;
   game: string | null;
   manual: boolean;
+}
+
+export interface SpotifyStatus {
+  client_id: string;
+  connected: boolean;
+  connecting: boolean;
+  /** Dirección que hay que registrar en la app de Spotify. */
+  redirect_uri: string;
 }
 
 export interface ListeningStatus {

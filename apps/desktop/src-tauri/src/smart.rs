@@ -105,12 +105,16 @@ fn run_routine(app: &AppHandle, state: &AppState, routine: &Routine) -> CmdResul
         .document_dir()
         .ok()
         .map(|d| d.join("NOVA").join("Notas"));
+    let music = crate::music::player(app);
     let ctx = ToolContext {
         allowed_folders: &config.permissions.allowed_folders,
         host: host.as_ref(),
         db: Some(&state.db),
         notes_dir: notes_dir.as_deref(),
         embedder: None,
+        music: music
+            .as_deref()
+            .map(|m| m as &dyn nova_core::spotify::MusicPlayer),
     };
     let results = routines::run(routine, &Toolbox::default(), &ctx);
     let summary = routines::summary(&routine.name, &results);

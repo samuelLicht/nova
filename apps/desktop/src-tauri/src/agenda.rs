@@ -54,6 +54,11 @@ impl Default for AgendaRuntime {
 }
 
 impl AgendaRuntime {
+    /// El Administrador de credenciales.
+    pub fn secrets(&self) -> &dyn SecretStore {
+        self.secrets.as_ref()
+    }
+
     /// Pide subir la cola a Google en la próxima vuelta del hilo.
     pub fn sync_now_soon(&self) {
         self.sync_now.store(true, Ordering::Relaxed);

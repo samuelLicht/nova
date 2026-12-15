@@ -535,6 +535,7 @@ mod tests {
                     db: None,
                     notes_dir: None,
                     embedder: None,
+                    music: None,
                 },
                 confirmer: &confirmer,
                 settings: TurnSettings {

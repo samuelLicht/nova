@@ -649,6 +649,7 @@ mod tests {
             db: Some(db),
             notes_dir: None,
             embedder: Some(&e),
+            music: None,
         };
         let args = tb.validate(tool, &args).unwrap();
         tb.execute(tool, &args, &ctx)
@@ -713,6 +714,7 @@ mod tests {
             db: Some(&db),
             notes_dir: None,
             embedder: Some(&e),
+            music: None,
         };
         let tb = Toolbox::default();
         assert_eq!(

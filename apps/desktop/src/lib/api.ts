@@ -19,6 +19,7 @@ import type {
   EngineStatus,
   GamingStatus,
   ListeningStatus,
+  SpotifyStatus,
   Intervention,
   Memory,
   MemoryView,
@@ -130,6 +131,11 @@ export const api = {
   onAgendaAlert: (handler: (alert: AgendaAlert) => void): Promise<UnlistenFn> =>
     listen<AgendaAlert>("agenda-alert", (event) => handler(event.payload)),
 
+  spotifyStatus: () => invoke<SpotifyStatus>("spotify_status"),
+  spotifyConnect: (clientId: string) => invoke<void>("spotify_connect", { clientId }),
+  spotifyCancel: () => invoke<void>("spotify_cancel"),
+  spotifyDisconnect: () => invoke<void>("spotify_disconnect"),
+  onSpotifyStatus: (handler: () => void): Promise<UnlistenFn> => listen("spotify-status", () => handler()),
   googleStatus: () => invoke<GoogleStatus>("google_status"),
   googleConnect: (clientId: string, clientSecret: string) =>
     invoke<void>("google_connect", { clientId, clientSecret }),

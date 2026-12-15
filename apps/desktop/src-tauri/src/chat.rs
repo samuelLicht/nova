@@ -13,6 +13,7 @@ use nova_core::diagnostics;
 use nova_core::llm::{has_model, Ollama};
 use nova_core::memory::{Embedder, Memories, OllamaEmbedder};
 use nova_core::persona::system_prompt;
+use nova_core::spotify::MusicPlayer;
 use nova_core::tools::{SystemHost, ToolContext, Toolbox};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -229,6 +230,7 @@ fn run_turn(
     let now = chrono_now();
     let embedder = embedder_for(&config);
     let embedder_ref = embedder.as_ref().map(|e| e as &dyn Embedder);
+    let music = crate::music::player(app);
     // Si falla la memoria, el turno sigue sin ella.
     let memories = Memories::new(&state.db)
         .context_for(text, embedder_ref, 8)
@@ -243,6 +245,7 @@ fn run_turn(
             db: Some(&state.db),
             notes_dir: notes_dir.as_deref(),
             embedder: embedder_ref,
+            music: music.as_deref().map(|m| m as &dyn MusicPlayer),
         },
         confirmer: state.chat.confirms.as_ref(),
         settings: TurnSettings {
