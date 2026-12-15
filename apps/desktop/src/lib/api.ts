@@ -17,6 +17,7 @@ import type {
   Conversation,
   EmbedStatus,
   EngineStatus,
+  GamingStatus,
   Intervention,
   Memory,
   MemoryView,
@@ -36,11 +37,14 @@ import type {
 } from "./types";
 
 export const api = {
+  gamingStatus: () => invoke<GamingStatus>("gaming_status"),
+  onGamingChanged: (handler: (status: GamingStatus) => void): Promise<UnlistenFn> =>
+    listen<GamingStatus>("gaming-changed", (event) => handler(event.payload)),
   memoryList: () => invoke<MemoryView>("memory_list"),
   memoryStatus: () => invoke<EmbedStatus>("memory_status"),
   memorySave: (id: number | null, text: string, kind: string) => invoke<Memory>("memory_save", { id, text, kind }),
   memoryDelete: (id: number) => invoke<void>("memory_delete", { id }),
-  memoryExport: () => invoke<unknown>("memory_export"),
+  memoryExport: () => invoke<string>("memory_export"),
   memoryImport: (data: unknown) => invoke<number>("memory_import", { data }),
   onMemoryChanged: (handler: () => void): Promise<UnlistenFn> => listen("memory-changed", () => handler()),
   routineTools: () => invoke<ToolInfo[]>("routine_tools"),

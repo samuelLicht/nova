@@ -48,6 +48,11 @@ pub fn save_config(
             crate::hotkey::apply(&app)?;
         }
     }
+    if previous.proactive.gaming != config.proactive.gaming
+        || previous.gaming.free_gpu != config.gaming.free_gpu
+    {
+        crate::gaming::manual_changed(&app);
+    }
     let _ = state
         .db
         .log_action("usuario", "guardar_configuracion", &json!({}), "ok", None);

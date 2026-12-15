@@ -12,6 +12,7 @@ pub mod db;
 pub mod diagnostics;
 pub mod engine;
 pub mod error;
+pub mod gaming;
 pub mod google;
 pub mod intent;
 pub mod llm;

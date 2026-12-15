@@ -79,7 +79,20 @@ pub fn connect(app: &AppHandle, port: u16, token: &str) {
 pub fn configure(app: &AppHandle) {
     let Some(link) = link(app) else { return };
     let voice = app.state::<AppState>().config.lock().unwrap().voice.clone();
-    link.send(json!({ "type": "voice_configure", "settings": settings(&voice) }));
+    let mut settings = settings(&voice);
+    if crate::gaming::is_on(app)
+        && app
+            .state::<AppState>()
+            .config
+            .lock()
+            .unwrap()
+            .gaming
+            .free_gpu
+    {
+        // Jugando, la voz natural suelta la GPU y se habla con la ligera.
+        settings["engine"] = json!("kokoro");
+    }
+    link.send(json!({ "type": "voice_configure", "settings": settings }));
 }
 
 fn settings(voice: &VoiceConfig) -> Value {

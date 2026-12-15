@@ -49,6 +49,9 @@ pub fn tick(app: &AppHandle) {
     let state = app.state::<AppState>();
     let config = state.config.lock().unwrap().clone();
     let now = now();
+    if n.is_multiple_of(2) {
+        crate::gaming::check(app);
+    }
     run_due_routines(app, &state, &config, now);
     if let Err(e) = proactive_tick(app, &state, &config, now) {
         log::warn!("no pude revisar las reglas de iniciativa: {e}");
@@ -139,7 +142,7 @@ fn run_due_routines(
         match run_routine(app, state, &routine) {
             Ok(summary) => {
                 let quiet = config.agenda.is_quiet(now.hour() * 60 + now.minute());
-                let speak = !quiet && !config.proactive.gaming && !config.proactive.focus;
+                let speak = !quiet && !crate::gaming::is_on(app) && !config.proactive.focus;
                 crate::agenda::notify(app, "Rutina", &summary, speak, "rutina");
             }
             Err(e) => log::warn!("la rutina {} no corrió: {e}", routine.name),
@@ -166,7 +169,7 @@ fn proactive_tick(
     }
     let situation = Situation {
         quiet: config.agenda.is_quiet(now.hour() * 60 + now.minute()),
-        gaming: false,
+        gaming: crate::gaming::current().is_some(),
     };
     for (candidate, outcome) in p.decide(candidates, &config.proactive, &situation, now)? {
         match outcome {
@@ -250,9 +253,25 @@ pub fn memory_delete(state: State<'_, AppState>, id: i64) -> CmdResult<()> {
     Memories::new(&state.db).delete(id).map(|_| ()).map_err(err)
 }
 
+/// Guarda los recuerdos en `Documentos\NOVA` y devuelve la ruta del archivo.
 #[tauri::command]
-pub fn memory_export(state: State<'_, AppState>) -> CmdResult<Value> {
-    Memories::new(&state.db).export().map_err(err)
+pub fn memory_export(app: AppHandle, state: State<'_, AppState>) -> CmdResult<String> {
+    let data = Memories::new(&state.db).export().map_err(err)?;
+    let dir = app
+        .path()
+        .document_dir()
+        .map_err(|e| e.to_string())?
+        .join("NOVA");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let mut path = dir.join(format!("memoria-{}.json", now().format("%Y-%m-%d")));
+    let mut n = 2;
+    while path.exists() {
+        path = dir.join(format!("memoria-{} ({n}).json", now().format("%Y-%m-%d")));
+        n += 1;
+    }
+    let text = serde_json::to_string_pretty(&data).map_err(|e| e.to_string())?;
+    std::fs::write(&path, text).map_err(|e| e.to_string())?;
+    Ok(path.display().to_string())
 }
 
 #[tauri::command]

@@ -85,15 +85,30 @@ pub fn hardware_report() -> Result<HardwareReport> {
 
 /// Mide el consumo. `sys` se reutiliza entre llamadas porque el uso de CPU
 /// se calcula como diferencia entre dos lecturas.
+///
+/// Cuenta también los procesos hijos: la vista web de la ventana (WebView2) y
+/// el proceso de la voz natural.
 pub fn live_stats(sys: &mut System, nova_pids: &[u32]) -> LiveStats {
     sys.refresh_cpu_usage();
     sys.refresh_memory();
-    let pids: Vec<Pid> = nova_pids.iter().map(|p| Pid::from_u32(*p)).collect();
-    sys.refresh_processes_specifics(
-        ProcessesToUpdate::Some(&pids),
-        true,
-        ProcessRefreshKind::nothing().with_cpu().with_memory(),
-    );
+    let pids = if nova_pids.is_empty() {
+        Vec::new()
+    } else {
+        sys.refresh_processes_specifics(
+            ProcessesToUpdate::All,
+            true,
+            ProcessRefreshKind::nothing().with_cpu().with_memory(),
+        );
+        let pairs: Vec<(u32, Option<u32>)> = sys
+            .processes()
+            .iter()
+            .map(|(pid, p)| (pid.as_u32(), p.parent().map(Pid::as_u32)))
+            .collect();
+        family(nova_pids, &pairs)
+            .into_iter()
+            .map(Pid::from_u32)
+            .collect::<Vec<_>>()
+    };
     let (nova_ram, nova_cpu) = pids
         .iter()
         .filter_map(|pid| sys.process(*pid))
@@ -109,6 +124,25 @@ pub fn live_stats(sys: &mut System, nova_pids: &[u32]) -> LiveStats {
         nova_ram_mb: nova_ram / MB,
         // sysinfo suma todos los núcleos; se normaliza a 0-100 % del equipo.
         nova_cpu_percent: nova_cpu / threads,
+    }
+}
+
+/// Los procesos de `roots` y todos sus descendientes, a partir de pares
+/// (proceso, padre).
+pub fn family(roots: &[u32], pairs: &[(u32, Option<u32>)]) -> Vec<u32> {
+    let mut found: Vec<u32> = roots.to_vec();
+    loop {
+        let before = found.len();
+        for (pid, parent) in pairs {
+            if let Some(parent) = parent {
+                if found.contains(parent) && !found.contains(pid) {
+                    found.push(*pid);
+                }
+            }
+        }
+        if found.len() == before {
+            return found;
+        }
     }
 }
 
@@ -198,6 +232,22 @@ pub fn hide_console(cmd: &mut Command) {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn counts_child_processes() {
+        let pairs = [
+            (10, Some(1)),
+            (20, Some(10)),
+            (21, Some(20)),
+            (30, Some(2)),
+            (40, None),
+        ];
+        let mut family = family(&[10], &pairs);
+        family.sort_unstable();
+        assert_eq!(family, vec![10, 20, 21]);
+        assert_eq!(super::family(&[], &pairs), Vec::<u32>::new());
+    }
+
     use super::*;
 
     #[test]

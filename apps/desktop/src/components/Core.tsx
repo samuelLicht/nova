@@ -5,6 +5,7 @@
 // mucho 30 cuadros por segundo (15 en reposo), y se detiene cuando no se ve.
 
 import { useEffect, useRef } from "react";
+import { useGaming } from "../store/gaming";
 import { parseHex } from "../lib/color";
 import { MOTION, ease, makeFrame, makeParticles, particleCount, project, type Frame, type Particles } from "../lib/particles";
 
@@ -47,6 +48,8 @@ function readPalette(el: Element): Palette {
 }
 
 function wantsStill(el: Element): boolean {
+  // Jugando, el núcleo se queda quieto para no gastar GPU.
+  if (useGaming.getState().active) return true;
   if (el.closest(".reduce-motion")) return true;
   if (!el.closest(".follow-system")) return false;
   return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
@@ -203,6 +206,11 @@ export function Core({ size = 240, state = "inactivo" }: { size?: number; state?
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef(state);
   const wakeRef = useRef<() => void>(() => undefined);
+  const gaming = useGaming((s) => s.active);
+
+  useEffect(() => {
+    wakeRef.current();
+  }, [gaming]);
 
   useEffect(() => {
     stateRef.current = state;

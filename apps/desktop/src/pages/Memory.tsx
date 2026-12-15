@@ -64,15 +64,8 @@ export function Memory() {
 
   const exportAll = async () => {
     try {
-      const data = await api.memoryExport();
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `nova-memoria-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      setMessage({ ok: true, text: "Exporté tus recuerdos a la carpeta de descargas." });
+      const path = await api.memoryExport();
+      setMessage({ ok: true, text: `Guardé tus recuerdos en ${path}` });
     } catch (err) {
       setMessage({ ok: false, text: errorText(err) });
     }

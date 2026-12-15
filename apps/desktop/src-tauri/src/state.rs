@@ -52,14 +52,25 @@ impl AppState {
     }
 }
 
-/// Carpeta del servicio de voz dentro del repositorio.
-pub fn service_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+/// Carpeta del servicio de voz: la del repositorio si la app se compiló en
+/// este equipo (desarrollo, o instalador hecho en tu PC), o la copia que trae
+/// el instalador junto a la app.
+pub fn service_root(resource_dir: Option<PathBuf>) -> PathBuf {
+    let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("..")
         .join("..")
         .join("services")
-        .join("voice")
+        .join("voice");
+    pick_service_root(repo, resource_dir.map(|d| d.join("voice")))
+}
+
+fn pick_service_root(repo: PathBuf, bundled: Option<PathBuf>) -> PathBuf {
+    let has_package = |dir: &PathBuf| dir.join("src").join("nova_voice").is_dir();
+    match bundled {
+        Some(bundled) if !has_package(&repo) && has_package(&bundled) => bundled,
+        _ => repo,
+    }
 }
 
 fn set_status(app: &AppHandle, status: EngineStatus) {
@@ -123,5 +134,26 @@ fn log_engine(state: &AppState, status: &str, detail: Option<&str>) {
         .log_action("sistema", "iniciar_motor", &json!({}), status, detail)
     {
         log::warn!("no pude registrar el arranque del motor: {err}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prefers_the_repo_and_falls_back_to_the_bundled_copy() {
+        let dir = std::env::temp_dir().join(format!("nova-root-{}", std::process::id()));
+        let repo = dir.join("repo");
+        let bundled = dir.join("bundled");
+        std::fs::create_dir_all(bundled.join("src").join("nova_voice")).unwrap();
+        assert_eq!(
+            pick_service_root(repo.clone(), Some(bundled.clone())),
+            bundled
+        );
+        std::fs::create_dir_all(repo.join("src").join("nova_voice")).unwrap();
+        assert_eq!(pick_service_root(repo.clone(), Some(bundled)), repo);
+        assert_eq!(pick_service_root(repo.clone(), None), repo);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

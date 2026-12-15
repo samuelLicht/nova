@@ -1,6 +1,7 @@
 # Instalación
 
-Por ahora NOVA se ejecuta desde el código. El instalador llega en la fase 6.
+NOVA se ejecuta desde el código con `pnpm dev`, o como app instalada con el
+instalador que generas en tu PC (ver «Instalador» más abajo).
 
 ## Requisitos (Windows 11)
 
@@ -61,6 +62,29 @@ Por ahora NOVA se ejecuta desde el código. El instalador llega en la fase 6.
    ```
 
    La primera compilación de Rust tarda varios minutos; las siguientes son rápidas.
+
+## Instalador
+
+Con los pasos de arriba hechos, genera el instalador en tu PC:
+
+```powershell
+pnpm build
+```
+
+Queda en `target\release\bundle\nsis\NOVA_0.1.0_x64-setup.exe`. Se instala para tu
+usuario (no pide administrador) y aparece en el menú Inicio. No está firmado,
+porque un certificado cuesta dinero: la primera vez Windows SmartScreen muestra
+«Windows protegió su PC». Toca **Más información** y luego **Ejecutar de todas
+formas**.
+
+La app instalada usa el motor de voz de tu carpeta `services\voice` (con su
+`.venv`), así que no hay que preparar nada más. Si instalas NOVA en otro PC sin
+el código, el instalador trae una copia del motor en
+`%LOCALAPPDATA%\NOVA\voice`: entra a esa carpeta y corre `uv sync --extra cuda`
+una vez.
+
+También se puede generar en GitHub: Actions → CI → Run workflow con «bundle»
+marcado, y descargar el instalador de los artefactos.
 
 ## Ollama y el modelo (para el chat)
 

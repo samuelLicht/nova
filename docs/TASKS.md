@@ -69,6 +69,16 @@
 - [x] Páginas de Memoria y Automatizaciones
 - [ ] Probar en Windows 11 (lo hace Samuel)
 
+## Fase 6
+
+- [x] Modo juego: detecta juegos configurables por el nombre del proceso, sin tocar el antitrampas
+- [x] Al jugar: suelta el modelo de IA y la voz natural de la GPU, núcleo quieto y solo avisos de prioridad alta
+- [x] Consumo real de NOVA: cuenta también la vista web (WebView2) y el proceso de la voz natural
+- [x] Exportar la memoria a `Documentos\NOVA`
+- [x] Prueba de rendimiento: buscar entre 1000 recuerdos con vectores reales
+- [x] Instalador NSIS para el usuario, con copia del motor de voz
+- [ ] Probar el instalador y el modo juego en Windows 11 (lo hace Samuel)
+
 ## Más adelante
 
 - [ ] Elegir licencia del proyecto

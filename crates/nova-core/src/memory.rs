@@ -550,6 +550,36 @@ impl<'a> Memories<'a> {
 pub(crate) mod tests {
     use super::*;
 
+    /// Mil recuerdos con vectores del tamaño real (1024) se buscan rápido.
+    #[test]
+    fn search_stays_fast_with_many_memories() {
+        let db = Database::open_in_memory().unwrap();
+        let memories = Memories::new(&db);
+        {
+            let conn = memories.conn();
+            for i in 0..1000 {
+                conn.execute(
+                    "INSERT INTO memories (text, kind, created_at, updated_at) VALUES (?1, 'otro', '2026-12-15T00:00:00Z', '2026-12-15T00:00:00Z')",
+                    params![format!("Dato número {i} sobre el tema {}", i % 37)],
+                )
+                .unwrap();
+            }
+        }
+        for (id, _) in memories.unindexed("m", 2000).unwrap() {
+            let v: Vec<f32> = (0..1024)
+                .map(|k| ((id as usize * 31 + k) % 97) as f32 / 97.0)
+                .collect();
+            memories.set_embedding(id, &v, "m").unwrap();
+        }
+        let query: Vec<f32> = (0..1024).map(|k| (k % 97) as f32 / 97.0).collect();
+        let started = std::time::Instant::now();
+        let hits = memories.search("tema 12", Some((&query, "m")), 8).unwrap();
+        let took = started.elapsed();
+        assert_eq!(hits.len(), 8);
+        // Generoso para la CI en modo debug; en el PC de Samuel tarda milisegundos.
+        assert!(took < std::time::Duration::from_secs(3), "tardó {took:?}");
+    }
+
     /// Embeddings falsos: un eje por tema, para probar sin Ollama.
     pub struct FakeEmbedder;
 

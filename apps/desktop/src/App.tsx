@@ -15,6 +15,7 @@ import { Reminders } from "./pages/Reminders";
 import { Settings } from "./pages/Settings";
 import { useApp, type PageId } from "./store/app";
 import { useChat } from "./store/chat";
+import { useGaming } from "./store/gaming";
 import { useVoice } from "./store/voice";
 
 function Page({ page }: { page: PageId }) {
@@ -55,6 +56,7 @@ export default function App() {
     // llegar aunque estés en otra sección.
     void useChat.getState().init();
     void useVoice.getState().init();
+    void useGaming.getState().init();
     const offs = [
       api.onEngineStatus((status) => {
         setEngine(status);

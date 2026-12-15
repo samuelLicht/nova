@@ -75,7 +75,15 @@ proyecto usa [versionado semántico](https://semver.org/lang/es/).
   concentración, juego, silencio y máximo por hora, e historial de intervenciones.
 - Páginas de Memoria y Automatizaciones.
 
+- Modo juego (fase 6): detecta tus juegos por el nombre del proceso cada 30
+  segundos; mientras juegas suelta el modelo de IA de la GPU, pasa a la voz ligera,
+  deja quieto el núcleo y solo notifica lo de prioridad alta. Se puede poner a mano.
+- El instalador trae una copia del motor de voz para usar NOVA sin el código.
+
 ### Cambiado
+
+- El consumo de NOVA en Rendimiento ahora suma la vista web y la voz natural.
+- Exportar la memoria la guarda en `Documentos\NOVA`.
 
 - El núcleo ahora es una esfera de partículas brillantes en el color de acento,
   en la app y en el núcleo flotante. Late al hablar, gira más rápido al pensar y se

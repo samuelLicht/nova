@@ -7,6 +7,7 @@ import { accentPalette } from "../lib/color";
 import { CORE_LABELS } from "../lib/coreState";
 import { useCoreState } from "../hooks/useCoreState";
 import { Core } from "./Core";
+import { useGaming } from "../store/gaming";
 
 export function CoreWindow() {
   const state = useCoreState();
@@ -16,6 +17,7 @@ export function CoreWindow() {
   useEffect(() => {
     document.documentElement.style.background = "transparent";
     document.body.style.background = "transparent";
+    void useGaming.getState().init();
     void api.getConfig().then(
       (c) => {
         setAccent(c.appearance.accent);

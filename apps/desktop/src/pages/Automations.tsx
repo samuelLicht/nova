@@ -9,6 +9,7 @@ import { api } from "../lib/api";
 import { cleanStep, missingParams, statusLabel, stepText } from "../lib/memory";
 import type { InitiativeLevel, Intervention, Priority, Routine, RoutineStep, RuleView, ToolInfo } from "../lib/types";
 import { useApp } from "../store/app";
+import { useGaming } from "../store/gaming";
 
 const LEVELS: { id: InitiativeLevel; label: string; text: string }[] = [
   { id: "apagada", label: "Apagada", text: "No hablo por mi cuenta." },
@@ -43,6 +44,8 @@ export function Automations() {
   const [custom, setCustom] = useState({ texto: "", hora: "", dias: "", prioridad: "normal" as Priority });
   const [editing, setEditing] = useState<number | null>(null);
   const [routine, setRoutine] = useState(emptyRoutine);
+  const [game, setGame] = useState("");
+  const gaming = useGaming();
 
   const reload = useCallback(async () => {
     try {
@@ -77,6 +80,13 @@ export function Automations() {
   const setProactive = (change: Partial<NonNullable<typeof config>["proactive"]>) => {
     if (!config) return;
     void saveConfig({ ...config, proactive: { ...config.proactive, ...change } }).catch((err) =>
+      setMessage({ ok: false, text: errorText(err) }),
+    );
+  };
+
+  const setGaming = (change: Partial<NonNullable<typeof config>["gaming"]>) => {
+    if (!config) return;
+    void saveConfig({ ...config, gaming: { ...config.gaming, ...change } }).catch((err) =>
       setMessage({ ok: false, text: errorText(err) }),
     );
   };
@@ -161,12 +171,6 @@ export function Automations() {
               checked={config.proactive.focus}
               onChange={(v) => setProactive({ focus: v })}
             />
-            <Toggle
-              label="Modo juego"
-              description="No hablo: solo notifico lo de prioridad alta."
-              checked={config.proactive.gaming}
-              onChange={(v) => setProactive({ gaming: v })}
-            />
           </div>
           <label className="mt-3 flex items-center justify-between gap-4 text-sm">
             <span>
@@ -185,6 +189,59 @@ export function Automations() {
               }}
             />
           </label>
+        </Panel>
+      )}
+
+      {config && (
+        <Panel
+          title="Modo juego"
+          action={
+            gaming.active ? (
+              <span className="rounded-full bg-accent-soft px-2.5 py-0.5 text-xs text-accent-text">
+                {gaming.status.game ? `Jugando ${gaming.status.game}` : "Activo"}
+              </span>
+            ) : undefined
+          }
+        >
+          <p className="mb-2 text-sm text-fg-2">
+            Mientras juegas no hablo por mi cuenta (solo notifico lo de prioridad alta) y el núcleo se queda quieto. Reconozco
+            los juegos solo por el nombre del proceso: no toco el juego ni su antitrampas.
+          </p>
+          <Toggle label="Detectar mis juegos" checked={config.gaming.auto_detect} onChange={(v) => setGaming({ auto_detect: v })} />
+          <Toggle
+            label="Liberar la GPU al jugar"
+            description="Suelto el modelo de IA y uso la voz ligera hasta que cierres el juego."
+            checked={config.gaming.free_gpu}
+            onChange={(v) => setGaming({ free_gpu: v })}
+          />
+          <Toggle label="Modo juego a mano" description="Para juegos que no están en la lista." checked={config.proactive.gaming} onChange={(v) => setProactive({ gaming: v })} />
+          <ul className="mt-3 flex flex-wrap gap-2">
+            {config.gaming.processes.map((p) => (
+              <li key={p} className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1 font-mono text-xs">
+                {p}
+                <button type="button" aria-label={`Quitar ${p}`} className="text-fg-3 hover:text-fg" onClick={() => setGaming({ processes: config.gaming.processes.filter((x) => x !== p) })}>
+                  <X size={12} aria-hidden />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <form
+            className="mt-3 flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const name = game.trim();
+              if (name && !config.gaming.processes.some((p) => p.toLowerCase() === name.toLowerCase())) {
+                setGaming({ processes: [...config.gaming.processes, name] });
+              }
+              setGame("");
+            }}
+          >
+            <input className={inputClass} value={game} placeholder="Proceso del juego, como cs2.exe" spellCheck={false} onChange={(e) => setGame(e.target.value)} />
+            <button type="submit" className={buttonClass} disabled={!game.trim()}>
+              <Plus size={14} aria-hidden /> Agregar
+            </button>
+          </form>
+          <p className="mt-2 text-xs text-fg-3">El nombre está en el Administrador de tareas → Detalles.</p>
         </Panel>
       )}
 

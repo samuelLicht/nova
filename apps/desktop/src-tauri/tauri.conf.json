@@ -32,7 +32,9 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -43,8 +45,15 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser",
-        "languages": ["Spanish"]
+        "languages": [
+          "Spanish"
+        ]
       }
+    },
+    "resources": {
+      "../../../services/voice/src/nova_voice/": "voice/src/nova_voice/",
+      "../../../services/voice/pyproject.toml": "voice/pyproject.toml",
+      "../../../services/voice/uv.lock": "voice/uv.lock"
     }
   }
 }

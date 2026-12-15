@@ -26,6 +26,7 @@ pub struct Config {
     pub engine: EngineConfig,
     pub agenda: AgendaConfig,
     pub proactive: ProactiveConfig,
+    pub gaming: GamingConfig,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -233,6 +234,30 @@ impl Default for ProactiveConfig {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GamingConfig {
+    /// Detecta los juegos de la lista por el nombre de su proceso.
+    pub auto_detect: bool,
+    /// Nombres de proceso de los juegos, como `VALORANT-Win64-Shipping.exe`.
+    pub processes: Vec<String>,
+    /// Al empezar a jugar, suelta el modelo de IA de la GPU y pasa a la voz ligera.
+    pub free_gpu: bool,
+}
+
+impl Default for GamingConfig {
+    fn default() -> Self {
+        Self {
+            auto_detect: true,
+            processes: vec![
+                "VALORANT-Win64-Shipping.exe".into(),
+                "League of Legends.exe".into(),
+            ],
+            free_gpu: true,
+        }
+    }
+}
+
 /// "HH:MM" en minutos desde medianoche.
 pub fn parse_clock(text: &str) -> Option<u32> {
     let (h, m) = text.trim().split_once(':')?;
@@ -388,6 +413,19 @@ impl Config {
             return Err(NovaError::Config(
                 "las intervenciones por hora deben estar entre 1 y 20".into(),
             ));
+        }
+        if self.gaming.processes.len() > 50 {
+            return Err(NovaError::Config(
+                "la lista de juegos admite 50 como máximo".into(),
+            ));
+        }
+        if let Some(bad) = self.gaming.processes.iter().find(|p| {
+            let p = p.trim();
+            p.is_empty() || p.chars().count() > 80 || p.contains(['/', '\\', ':'])
+        }) {
+            return Err(NovaError::Config(format!(
+                "«{bad}» no es un nombre de proceso (solo el nombre, como juego.exe)"
+            )));
         }
         Ok(())
     }

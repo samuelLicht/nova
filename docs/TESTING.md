@@ -122,6 +122,22 @@ Antes: descarga los modelos en Configuración → Voz y ponte los audífonos.
    «Sam, son las…, tienes … ¿Quieres que te recuerde algo antes de salir?».
 10. Activa el modo concentración y repite: queda en el historial como omitida.
 11. Programa un mensaje para dentro de 1 minuto y revisa que llegue una sola vez.
- (en CI o en un equipo sin audio) se puede probar con archivos:
+
+### Modo juego e instalador (fase 6)
+
+1. Automatizaciones → Modo juego: agrega `notepad.exe` y abre el Bloc de notas.
+   En menos de un minuto aparece «Jugando Notepad», el núcleo queda quieto y
+   `ollama ps` ya no muestra modelos cargados.
+2. Pregúntale la hora con la voz: responde con la voz ligera (Kokoro) y la VRAM
+   de Chatterbox queda libre en el Administrador de tareas.
+3. Cierra el Bloc de notas: se apaga el modo juego y la voz natural vuelve a
+   cargar sola.
+4. Pestaña Rendimiento: el consumo de NOVA se parece a la suma de sus
+   procesos en el Administrador de tareas (incluye WebView2 y la voz).
+5. `pnpm build` dentro de `apps/desktop` genera
+   `NOVA_0.1.0_x64-setup.exe`; instálalo, ábrelo desde el menú Inicio y revisa
+   que la voz arranque.
+
+Sin micrófono (en CI o en un equipo sin audio) se puede probar con archivos:
 `NOVA_FAKE_MIC=orden.wav` usa un WAV de 16 bits como micrófono y
 `NOVA_FAKE_SPEAKER=salida.wav` guarda ahí lo que NOVA dice.

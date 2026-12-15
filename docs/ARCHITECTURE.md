@@ -55,6 +55,7 @@ NOVA tiene tres piezas que corren en el mismo equipo.
 | `proactive` | Reglas de iniciativa con plantillas (sin el modelo), filtro y registro de intervenciones. |
 | `smart_tools` | Herramientas de memoria y rutinas para el chat. |
 | `presence` | Segundos sin tocar teclado ni ratón (`GetLastInputInfo`), para la regla de descanso. |
+| `gaming` | Reconoce un juego de la lista por el nombre de su proceso. |
 | `agent` | Un turno completo: guarda el mensaje, habla con el modelo, ejecuta herramientas (hasta 6 rondas), pide confirmación en las peligrosas y emite eventos a la ventana. |
 
 ## Un turno de chat
@@ -102,6 +103,17 @@ por el filtro: nivel de iniciativa, prioridad baja, modo juego, modo
 concentración, máximo por hora, y horas de silencio o juego (solo notificación).
 Todo queda en `interventions` con su motivo, y la misma clave nunca se avisa dos
 veces. El historial se limpia a los 30 días.
+
+## Modo juego
+
+Cada 30 segundos el hilo de la agenda revisa la lista de procesos. Si aparece un
+juego de la configuración, la app suelta de la GPU el modelo de chat y el de
+embeddings (`keep_alive: 0` en Ollama), vuelve a configurar el motor de voz con
+Kokoro (eso cierra el proceso de Chatterbox y su memoria de video) y emite
+`gaming-changed`: el núcleo deja de animarse en las dos ventanas. Las reglas de
+iniciativa ven `gaming` y solo dejan pasar lo de prioridad alta como
+notificación. Al cerrar el juego todo vuelve a como estaba; los modelos se cargan
+de nuevo cuando hacen falta.
 
 ## Voz
 

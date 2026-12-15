@@ -114,7 +114,7 @@ impl ChatRuntime {
 }
 
 /// Modelo configurado o, si está vacío, el recomendado para este equipo.
-fn chosen_model(state: &AppState, config: &Config) -> String {
+pub(crate) fn chosen_model(state: &AppState, config: &Config) -> String {
     if !config.ai.model.trim().is_empty() {
         return config.ai.model.trim().to_string();
     }

@@ -74,6 +74,14 @@ NOVA tiene acceso a tu equipo, así que la seguridad se diseña desde la base.
 - Las rutinas no pueden incluir herramientas peligrosas (cerrar apps, borrar);
   esas siempre piden confirmación en el momento.
 
+## Modo juego
+
+- NOVA mira la lista de procesos cada 30 segundos y compara solo los nombres con
+  tu lista (por defecto `VALORANT-Win64-Shipping.exe` y `League of Legends.exe`).
+- Mientras juegas no habla por su cuenta, suelta el modelo de IA de la GPU, usa la
+  voz ligera y deja quieto el núcleo. Lo de prioridad alta llega solo como
+  notificación.
+
 ## Juegos
 
 NOVA no lee la memoria de ningún juego, no carga controladores y detecta los

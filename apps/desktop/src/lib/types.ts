@@ -35,6 +35,19 @@ export interface Config {
   engine: { python_path: string | null };
   agenda: AgendaConfig;
   proactive: ProactiveConfig;
+  gaming: GamingConfig;
+}
+
+export interface GamingConfig {
+  auto_detect: boolean;
+  processes: string[];
+  free_gpu: boolean;
+}
+
+export interface GamingStatus {
+  process: string | null;
+  game: string | null;
+  manual: boolean;
 }
 
 export type InitiativeLevel = "apagada" | "baja" | "normal" | "alta";

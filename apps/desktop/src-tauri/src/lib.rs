@@ -1,6 +1,7 @@
 mod agenda;
 mod chat;
 mod commands;
+mod gaming;
 mod hotkey;
 mod smart;
 mod state;
@@ -59,7 +60,8 @@ pub fn run() {
 
             let start_minimized =
                 config.startup.start_minimized || std::env::args().any(|arg| arg == MINIMIZED_ARG);
-            app.manage(AppState::new(data_dir, state::service_root(), config, db));
+            let root = state::service_root(app.path().resource_dir().ok());
+            app.manage(AppState::new(data_dir, root, config, db));
 
             tray::create(app.handle())?;
             if !start_minimized {
@@ -124,6 +126,7 @@ pub fn run() {
             agenda::google_cancel,
             agenda::google_disconnect,
             agenda::google_sync_now,
+            gaming::gaming_status,
             smart::memory_list,
             smart::memory_status,
             smart::memory_save,
