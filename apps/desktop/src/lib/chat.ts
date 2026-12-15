@@ -14,6 +14,8 @@ export interface ToolChip {
   args: unknown;
   state: ToolState;
   summary: string;
+  /** Lo que la acción va a tocar, cuando pide permiso. */
+  target?: string;
 }
 
 export interface UiMessage {
@@ -127,6 +129,7 @@ export function applyEvent(messages: UiMessage[], event: ChatEvent): UiMessage[]
         args: event.args,
         state: event.needs_confirmation ? "esperando" : "corriendo",
         summary: "",
+        target: event.target,
       });
       break;
     case "tool_result":

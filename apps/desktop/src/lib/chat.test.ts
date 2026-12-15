@@ -71,8 +71,25 @@ describe("applyEvent", () => {
       },
     ]);
     expect(out[1]?.tools[0]?.state).toBe("esperando");
+    expect(out[1]?.tools[0]?.target).toBeUndefined();
     out = markAnswered(out, "6-0", true);
     expect(out[1]?.tools[0]?.state).toBe("corriendo");
+  });
+
+  it("guarda qué va a tocar la acción que pide permiso", () => {
+    const out = run([
+      {
+        type: "tool_start",
+        id: "7-0",
+        name: "memoria_olvidar",
+        label: "Olvidar",
+        args: { que: "guitarra" },
+        risk: "peligrosa",
+        needs_confirmation: true,
+        target: "Está aprendiendo guitarra eléctrica",
+      },
+    ]);
+    expect(out[1]?.tools[0]?.target).toBe("Está aprendiendo guitarra eléctrica");
   });
 
   it("quita la burbuja vacía si hubo un error", () => {

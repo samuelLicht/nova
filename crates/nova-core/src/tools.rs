@@ -431,6 +431,12 @@ impl Toolbox {
     }
 
     /// Ejecuta una herramienta con parámetros ya validados.
+    /// Qué va a tocar una acción que pide permiso, en palabras del usuario.
+    /// `Some(None)` quiere decir que no va a hacer nada y no hace falta preguntar.
+    pub fn target(&self, name: &str, args: &Value, ctx: &ToolContext) -> Option<Option<String>> {
+        crate::smart_tools::target(name, args, ctx)
+    }
+
     pub fn execute(&self, name: &str, args: &Map<String, Value>, ctx: &ToolContext) -> ToolOutcome {
         let text = |key: &str| args.get(key).and_then(Value::as_str).unwrap_or_default();
         let result = match name {

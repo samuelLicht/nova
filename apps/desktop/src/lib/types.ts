@@ -245,6 +245,7 @@ export type ChatEvent =
       args: unknown;
       risk: Risk;
       needs_confirmation: boolean;
+      target?: string;
     }
   | { type: "tool_result"; id: string; ok: boolean; summary: string }
   | { type: "done"; content: string; stopped: boolean }

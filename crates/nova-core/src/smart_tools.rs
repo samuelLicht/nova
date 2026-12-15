@@ -165,24 +165,110 @@ fn buscar(consulta: Option<&str>, ctx: &ToolContext) -> Result<ToolOutcome> {
     ))
 }
 
+/// Qué haría memoria_olvidar con una referencia.
+enum Forget {
+    /// Coincide un recuerdo con todas las palabras pedidas: se puede borrar.
+    Delete(Memory),
+    /// No se borra nada; el texto le dice al modelo qué preguntar.
+    Ask(String),
+}
+
+/// Palabras que no ayudan a saber qué recuerdo es.
+const FORGET_FILLER: &[&str] = &[
+    "olvida",
+    "olvidar",
+    "olvidate",
+    "borra",
+    "borrar",
+    "recuerdo",
+    "recuerdos",
+    "dato",
+    "datos",
+    "sobre",
+    "este",
+    "esta",
+    "esto",
+    "todo",
+    "toda",
+    "anterior",
+    "antes",
+    "ahora",
+];
+
+fn fold(s: &str) -> String {
+    s.to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'á' | 'à' | 'ä' => 'a',
+            'é' | 'è' | 'ë' => 'e',
+            'í' | 'ì' | 'ï' => 'i',
+            'ó' | 'ò' | 'ö' => 'o',
+            'ú' | 'ù' | 'ü' => 'u',
+            c if c.is_alphanumeric() => c,
+            _ => ' ',
+        })
+        .collect()
+}
+
+/// ¿El recuerdo tiene cada palabra que importa de la referencia?
+fn covers(text: &str, reference: &str) -> bool {
+    let words: Vec<String> = fold(text).split_whitespace().map(str::to_string).collect();
+    fold(reference)
+        .split_whitespace()
+        .filter(|w| w.chars().count() >= 4 && !FORGET_FILLER.contains(w))
+        .all(|w| {
+            let stem: String = w.chars().take(5).collect();
+            words.iter().any(|t| t.starts_with(&stem))
+        })
+}
+
+fn decide_forget(que: &str, memories: &Memories) -> Result<Forget> {
+    let by_number = que.trim().trim_start_matches('#').parse::<i64>().is_ok();
+    let found = memories.matching(que)?;
+    Ok(match found.as_slice() {
+        [] => Forget::Ask(format!(
+            "No encontré un recuerdo que coincida con «{que}». Dile que no lo tienes guardado \
+             y usa memoria_buscar si quiere ver la lista."
+        )),
+        [one] if by_number || covers(&one.text, que) => Forget::Delete(one.clone()),
+        [one] => Forget::Ask(format!(
+            "No borré nada: no tengo un recuerdo que diga «{que}». El más parecido es {}. \
+             Pregúntale si es ese; si dice que sí, vuelve a llamar con «#{}».",
+            line(one),
+            one.id
+        )),
+        many => Forget::Ask(format!(
+            "No borré nada: coinciden varios. Pregunta cuál borrar y vuelve a llamar con su número:\n{}",
+            many.iter().map(line).collect::<Vec<_>>().join("\n")
+        )),
+    })
+}
+
+/// Lo que una acción que pide permiso va a tocar. `None` si no hay nada que
+/// mostrar, y `Some(None)` si no va a hacer nada y no hace falta preguntar.
+pub(crate) fn target(name: &str, args: &Value, ctx: &ToolContext) -> Option<Option<String>> {
+    if name != "memoria_olvidar" {
+        return None;
+    }
+    let que = args.get("que").and_then(Value::as_str).unwrap_or_default();
+    let memories = Memories::new(db(ctx).ok()?);
+    match decide_forget(que, &memories).ok()? {
+        Forget::Delete(m) => Some(Some(m.text)),
+        Forget::Ask(_) => Some(None),
+    }
+}
+
 fn olvidar(que: &str, ctx: &ToolContext) -> Result<ToolOutcome> {
     let memories = Memories::new(db(ctx)?);
-    let found = memories.matching(que)?;
-    match found.as_slice() {
-        [] => Ok(ToolOutcome::fail(format!(
-            "No encontré un recuerdo que coincida con «{que}». Usa memoria_buscar para ver la lista."
-        ))),
-        [one] => {
+    match decide_forget(que, &memories)? {
+        Forget::Delete(one) => {
             memories.delete(one.id)?;
             Ok(ToolOutcome::ok(
                 format!("Olvidé: {}", one.text),
                 format!("Borré el recuerdo #{}: {}", one.id, one.text),
             ))
         }
-        many => Ok(ToolOutcome::fail(format!(
-            "Coinciden varios; pregunta cuál borrar y vuelve a llamar con su número:\n{}",
-            many.iter().map(line).collect::<Vec<_>>().join("\n")
-        ))),
+        Forget::Ask(text) => Ok(ToolOutcome::fail(text)),
     }
 }
 
@@ -307,9 +393,67 @@ mod tests {
             &host,
         );
         assert!(o.content.contains("guitarra") || o.content.contains("No hay"));
+        // Una palabra que el recuerdo no tiene: pregunta en vez de borrar.
+        let o = run(
+            "memoria_olvidar",
+            json!({ "que": "horario de guitarra" }),
+            &db,
+            &host,
+        );
+        assert!(!o.ok);
+        assert!(o.content.contains("Pregúntale si es ese"));
+        assert_eq!(Memories::new(&db).count().unwrap(), 1);
         let o = run("memoria_olvidar", json!({ "que": "guitarra" }), &db, &host);
         assert!(o.ok);
         assert_eq!(Memories::new(&db).count().unwrap(), 0);
+    }
+
+    #[test]
+    fn forget_permission_names_the_memory() {
+        let db = Database::open_in_memory().unwrap();
+        let host = FakeHost::default();
+        run(
+            "memoria_guardar",
+            json!({ "texto": "Está aprendiendo guitarra eléctrica" }),
+            &db,
+            &host,
+        );
+        let e = FakeEmbedder;
+        let ctx = ToolContext {
+            allowed_folders: &[],
+            host: &host,
+            db: Some(&db),
+            notes_dir: None,
+            embedder: Some(&e),
+        };
+        let tb = Toolbox::default();
+        assert_eq!(
+            tb.target("memoria_olvidar", &json!({ "que": "guitarra" }), &ctx),
+            Some(Some("Está aprendiendo guitarra eléctrica".to_string()))
+        );
+        assert_eq!(
+            tb.target(
+                "memoria_olvidar",
+                &json!({ "que": "horario de guitarra" }),
+                &ctx
+            ),
+            Some(None)
+        );
+        assert_eq!(
+            tb.target("cerrar_app", &json!({ "proceso": "chrome" }), &ctx),
+            None
+        );
+    }
+
+    #[test]
+    fn forget_checks_every_word() {
+        assert!(covers("Mi horario de clases es de 7 a 12", "mi horario"));
+        assert!(covers("Está aprendiendo guitarra eléctrica", "la guitarra"));
+        assert!(!covers(
+            "Está aprendiendo guitarra eléctrica",
+            "horario de guitarra"
+        ));
+        assert!(covers("Su perro se llama Toby", "olvida lo de Toby"));
     }
 
     #[test]

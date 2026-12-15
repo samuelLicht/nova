@@ -60,6 +60,9 @@ pub enum ChatEvent {
         args: Value,
         risk: Risk,
         needs_confirmation: bool,
+        /// Lo que la acción va a tocar, para que el permiso lo diga claro.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        target: Option<String>,
     },
     ToolResult {
         id: String,
@@ -325,7 +328,16 @@ impl Turn<'_> {
     ) -> ToolOutcome {
         let spec = self.toolbox.get(name);
         let risk = spec.map(|s| s.risk).unwrap_or(Risk::Lectura);
-        let needs_confirmation = risk == Risk::Peligrosa;
+        let mut needs_confirmation = risk == Risk::Peligrosa;
+        let mut target = None;
+        if needs_confirmation {
+            match self.toolbox.target(name, args, &self.tools) {
+                // No va a hacer nada (por ejemplo, no sabe qué recuerdo es): no pregunta.
+                Some(None) => needs_confirmation = false,
+                Some(Some(text)) => target = Some(text),
+                None => {}
+            }
+        }
         emit(ChatEvent::ToolStart {
             id: call_id.to_string(),
             name: name.to_string(),
@@ -333,6 +345,7 @@ impl Turn<'_> {
             args: args.clone(),
             risk,
             needs_confirmation,
+            target,
         });
 
         let (outcome, status) = match self.toolbox.validate(name, args) {

@@ -316,8 +316,18 @@ function ReadAloud({ text }: { text: string }) {
 
 const RISK_TEXT = { lectura: "Solo lee", cambio: "Hace un cambio", peligrosa: "Necesita tu permiso" } as const;
 
+/** Qué puede pasar si se permite cada acción que pide permiso. */
+const CONFIRM_TEXT: Record<string, string> = {
+  cerrar_app: "Puede cerrar ventanas con trabajo sin guardar.",
+  memoria_olvidar: "Lo borro de mi memoria y no se puede deshacer.",
+  recordatorio_borrar: "Borro el recordatorio y no se puede deshacer.",
+  agenda_borrar: "Borro el evento de tu agenda y no se puede deshacer.",
+  organizar_archivos: "Muevo los archivos sueltos a subcarpetas. No borro ninguno.",
+};
+
 function Tool({ tool, onConfirm }: { tool: ToolChip; onConfirm: (id: string, ok: boolean) => void }) {
-  const detail = argsPreview(tool.args);
+  const detail = tool.target ?? argsPreview(tool.args);
+  const warning = CONFIRM_TEXT[tool.name] ?? "Es una acción con efectos.";
   if (tool.state === "esperando") {
     return (
       <div className="rounded-xl border border-accent/60 bg-accent-soft p-4">
@@ -325,7 +335,7 @@ function Tool({ tool, onConfirm }: { tool: ToolChip; onConfirm: (id: string, ok:
           <ShieldAlert size={17} className="text-accent-text" />
           ¿Permito «{tool.label}»{detail ? `: ${detail}` : ""}?
         </p>
-        <p className="mt-1 text-sm text-fg-2">Puede cerrar ventanas con trabajo sin guardar. Si no respondes en 2 minutos, no lo hago.</p>
+        <p className="mt-1 text-sm text-fg-2">{warning} Si no respondes en 2 minutos, no lo hago.</p>
         <div className="mt-3 flex gap-2">
           <button
             type="button"
