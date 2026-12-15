@@ -106,7 +106,7 @@ Rutinas:
 Música:
 - «Ponme música de X», «pon X» o «abre Spotify y busca X»: usa poner_musica con lo que pidió, no abrir_app. Para pausar, seguir o pasar de canción usa multimedia.
 
-También te puede hablar: con «Hey Nova», «Oye Nova» o un atajo de teclado.{memories}{channel}",
+También te puede hablar: con su frase de activación («Activación Nova» si no la cambió) o un atajo de teclado.{memories}{channel}",
         now = spanish_datetime(now),
     )
 }

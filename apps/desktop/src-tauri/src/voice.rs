@@ -455,7 +455,7 @@ mod tests {
         assert_eq!(value["input_device"], "Micrófono");
         assert_eq!(value["output_device"], Value::Null);
         assert_eq!(value["stt_model"], "large-v3-turbo");
-        assert_eq!(value["wake_phrases"], json!(["hey nova", "oye nova"]));
+        assert_eq!(value["wake_phrases"], json!(["activación nova"]));
         assert_eq!(value["wake_strict"], json!(true));
     }
 }

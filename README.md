@@ -12,7 +12,7 @@ de voz y la síntesis de voz son locales y gratuitos.
 - Abre una ventana oscura con el núcleo animado de NOVA y vive en la bandeja.
 - Conversa por texto con un modelo local (Qwen 3.5 en Ollama), con respuestas en
   vivo e historial de conversaciones.
-- Escucha «Hey Nova» u «Oye Nova» (o un atajo de teclado), entiende la orden con
+- Escucha «Activación Nova» u otra frase que elijas (o un atajo de teclado), entiende la orden con
   Whisper y responde hablando con Kokoro. Un núcleo flotante muestra si escucha,
   piensa o habla.
 - Usa herramientas validadas: hora y fecha, estado del equipo, buscar y abrir

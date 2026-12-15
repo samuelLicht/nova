@@ -18,8 +18,8 @@ def test_wake_phrase_with_command_in_one_breath(tmp_path: Path) -> None:
     comps = FakeComponents(
         tmp_path,
         frames=silence(0.5) + utterance(0.3, 2.0) + silence(1.0),
-        wake={0.3: "Oye Nova, ¿qué hora es?"},
-        stt={0.3: "Oye Nova, ¿qué hora es?"},
+        wake={0.3: "Activación Nova, ¿qué hora es?"},
+        stt={0.3: "Activación Nova, ¿qué hora es?"},
     )
     voice, events = engine(comps)
     voice.configure({"passive": True})
@@ -27,6 +27,8 @@ def test_wake_phrase_with_command_in_one_breath(tmp_path: Path) -> None:
     assert transcript == {"type": "transcript", "text": "¿qué hora es?", "wake": True}
     assert events.of("wake")
     assert comps.mic.started
+    # Whisper no recibe la frase entera, solo el nombre.
+    assert set(comps.wake.prompts) == {"Nova."}
     voice.shutdown()
     assert comps.mic.stopped
 
@@ -35,8 +37,8 @@ def test_wake_phrase_then_pause_then_command(tmp_path: Path) -> None:
     comps = FakeComponents(
         tmp_path,
         frames=utterance(0.3, 0.8) + silence(1.2) + utterance(0.4, 1.5) + silence(1.5),
-        wake={0.3: "Hey Nova."},
-        stt={0.3: "Hey Nova.", 0.4: "Abre la calculadora."},
+        wake={0.3: "Activación Nova."},
+        stt={0.3: "Activación Nova.", 0.4: "Abre la calculadora."},
     )
     voice, events = engine(comps)
     voice.configure({"passive": True})

@@ -6,7 +6,7 @@ se inyectan, así las pruebas usan versiones falsas.
 
 Modos de escucha:
 - apagado: el micrófono está cerrado.
-- pasivo: escucha en espera de «Hey Nova» u «Oye Nova».
+- pasivo: escucha en espera de la frase de activación («Activación Nova»).
 - escuchando: graba la orden (después de la frase o con el atajo).
 """
 
@@ -29,7 +29,7 @@ from .natural import installed as natural_installed
 from .tts import SAMPLE_RATE as TTS_RATE
 from .tts import VOICES, chime, speakable
 from .vad import SAMPLE_RATE, Segmenter, SegmenterConfig
-from .wake import WakeMatcher, looks_like_media
+from .wake import WakeMatcher, looks_like_media, stt_prompt
 
 log = logging.getLogger("nova_voice")
 
@@ -52,7 +52,7 @@ class SpeechToText(Protocol):
     device: str
 
     def load(self) -> str: ...
-    def transcribe(self, audio: np.ndarray, beam_size: int = 5) -> str: ...
+    def transcribe(self, audio: np.ndarray, beam_size: int = 5, prompt: str = "Nova.") -> str: ...
 
 
 class TextToSpeech(Protocol):
@@ -62,7 +62,7 @@ class TextToSpeech(Protocol):
 @dataclass
 class Settings:
     passive: bool = True
-    wake_phrases: list[str] = field(default_factory=lambda: ["hey nova", "oye nova"])
+    wake_phrases: list[str] = field(default_factory=lambda: ["activación nova"])
     # Estricta: la frase abre lo que se dijo y suena clara; ignora música y videos.
     wake_strict: bool = True
     voice: str = "ef_dora"
@@ -554,16 +554,19 @@ class VoiceEngine:
         self.transcribing = True
         self._announce()
         try:
-            return stt.transcribe(audio, beam_size=beam)
+            return stt.transcribe(audio, beam_size=beam, prompt=self._prompt())
         finally:
             self.transcribing = False
             self._announce()
+
+    def _prompt(self) -> str:
+        return stt_prompt(self.settings.wake_phrases, self.settings.wake_strict)
 
     def _handle_passive(self, audio: np.ndarray) -> None:
         assert self._wake_stt is not None and self._stt is not None
         head_len = int(WAKE_HEAD_SECONDS * SAMPLE_RATE)
         head = audio[:head_len]
-        heard = self._wake_stt.transcribe(head, beam_size=WAKE_BEAM)
+        heard = self._wake_stt.transcribe(head, beam_size=WAKE_BEAM, prompt=self._prompt())
         if self.settings.wake_strict and looks_like_media(heard):
             return
         match = self.matcher.find(heard)
@@ -595,7 +598,7 @@ class VoiceEngine:
             conversing = self._conversing
             self._after_command()
         if conversing:
-            # En el modo conversación también vale empezar con «hey Nova».
+            # En el modo conversación también vale empezar con la frase de activación.
             match = self.matcher.find(text)
             if match is not None:
                 text = match.rest

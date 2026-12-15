@@ -17,7 +17,7 @@ import numpy as np
 log = logging.getLogger("nova_voice")
 
 # Ayuda a Whisper a escribir bien el nombre.
-PROMPT = "Oye Nova. Hey Nova."
+PROMPT = "Nova."
 
 
 def _add_cuda_dll_dirs() -> None:
@@ -71,14 +71,14 @@ class Transcriber:
         segments, _ = model.transcribe(np.zeros(16_000, dtype=np.float32), language="es")  # type: ignore[attr-defined]
         list(segments)
 
-    def transcribe(self, audio: np.ndarray, beam_size: int = 5) -> str:
+    def transcribe(self, audio: np.ndarray, beam_size: int = 5, prompt: str = PROMPT) -> str:
         self.load()
         assert self.model is not None
         segments, _ = self.model.transcribe(
             audio.astype(np.float32),
             language="es",
             beam_size=beam_size,
-            initial_prompt=PROMPT,
+            initial_prompt=prompt or None,
             condition_on_previous_text=False,
             vad_filter=False,
         )

@@ -73,7 +73,7 @@ export function VoiceSettings({ draft, update }: { draft: Config; update: (fn: (
       />
       <Toggle
         label="Modo conversación"
-        description="Después de responderte, NOVA sigue escuchando unos segundos para que contestes sin decir «hey Nova». Di «gracias» o «eso es todo» para terminar."
+        description="Después de responderte, NOVA sigue escuchando unos segundos para que contestes sin decir la frase de activación. Di «gracias» o «eso es todo» para terminar."
         checked={v.conversation_secs > 0}
         onChange={(x) => update((c) => (c.voice.conversation_secs = x ? 8 : 0))}
       />
@@ -264,7 +264,7 @@ export function VoiceSettings({ draft, update }: { draft: Config; update: (fn: (
         </label>
       </div>
       <p className="mt-2 text-xs text-fg-3">
-        Los atajos funcionan aunque NOVA esté minimizada. El de hablar: una vez para hablar, otra para cancelar o callarla. El de pausar deja de escuchar «Hey Nova» hasta que lo vuelvas a usar; también está en el icono de la bandeja.
+        Los atajos funcionan aunque NOVA esté minimizada. El de hablar: una vez para hablar, otra para cancelar o callarla. El de pausar deja de escuchar la frase de activación hasta que lo vuelvas a usar; también está en el icono de la bandeja.
       </p>
 
       <div className="mt-5 rounded-lg border border-line bg-raised p-4 text-sm">

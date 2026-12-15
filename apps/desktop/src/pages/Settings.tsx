@@ -152,7 +152,7 @@ export function Settings() {
         />
         <Toggle
           label="Pausar en llamadas"
-          description="Mientras Discord u otra app de llamadas usa el micrófono, NOVA no escucha «Hey Nova» para no despertarse con las voces de la llamada. El atajo para hablarle sigue funcionando."
+          description="Mientras Discord u otra app de llamadas usa el micrófono, NOVA no escucha la frase de activación para no despertarse con las voces de la llamada. El atajo para hablarle sigue funcionando."
           checked={draft.voice.pause_in_calls}
           onChange={(v) => update((c) => (c.voice.pause_in_calls = v))}
         />

@@ -1,17 +1,27 @@
 import type { ListeningStatus } from "./types";
 
 /** Lo que dice el inicio sobre cómo hablarle a NOVA ahora. */
-export function homeLine(status: ListeningStatus | null, passive: boolean, hotkey: string): string {
+export function homeLine(status: ListeningStatus | null, passive: boolean, hotkey: string, phrases: string[]): string {
+  const phrase = wakeLabel(phrases);
   if (passive && status?.call && !status.manual) {
-    return `Estás en una llamada de ${status.call}, así que no escucho «Hey Nova» para no despertarme con tus amigos. Usa ${hotkey} o escríbeme.`;
+    return `Estás en una llamada de ${status.call}, así que no escucho «${phrase}» para no despertarme con tus amigos. Usa ${hotkey} o escríbeme.`;
   }
   if (passive && status?.manual) {
-    return `Pausaste la escucha: no reacciono a «Hey Nova». Usa ${hotkey} o escríbeme.`;
+    return `Pausaste la escucha: no reacciono a «${phrase}». Usa ${hotkey} o escríbeme.`;
   }
   if (passive) {
-    return `Estoy en segundo plano. Dime «Hey Nova» u «Oye Nova», usa ${hotkey} o escríbeme.`;
+    return `Estoy en segundo plano. Dime «${phrase}», usa ${hotkey} o escríbeme.`;
   }
   return `Estoy en segundo plano con el micrófono apagado. Usa ${hotkey} para hablarme o escríbeme.`;
+}
+
+/** La primera frase de activación, con mayúscula, para mostrarla. */
+export function wakeLabel(phrases: string[]): string {
+  const first = phrases.find((p) => p.trim())?.trim() ?? "activación nova";
+  return first
+    .split(/\s+/)
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+    .join(" ");
 }
 
 /** Texto del botón para pausar o reanudar, con el atajo si hay. */

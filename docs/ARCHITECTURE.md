@@ -121,7 +121,7 @@ de nuevo cuando hacen falta.
 micrófono ─► Silero VAD ─► frase completa
                               │
              Whisper base (CPU) lee los primeros 3,5 s
-                              │ ¿dice «Hey Nova» u «Oye Nova»?
+                              │ ¿dice «Activación Nova»?
                               ▼
         Whisper large-v3-turbo (GPU) transcribe la orden
                               │ evento «transcript»

@@ -61,16 +61,16 @@ Antes: descarga los modelos en Configuración → Voz y ponte los audífonos.
 
 1. Configuración → Voz dice «Modelos de voz listos» y «Whisper usa la GPU».
 2. Pulsa ▶ junto a Dora, Alex y Santa: suena cada voz. Elige una y guarda.
-3. Di «Oye Nova, ¿qué hora es?» de un tirón: suena el aviso, aparece el núcleo
+3. Di «Activación Nova, ¿qué hora es?» de un tirón: suena el aviso, aparece el núcleo
    flotante abajo a la derecha, la pregunta sale en el chat y NOVA responde
    hablando en una o dos frases.
-4. Di «Hey Nova», espera el aviso y luego «abre la calculadora».
+4. Di «Activación Nova», espera el aviso y luego «abre la calculadora».
 5. Habla de otra cosa sin decir la frase («el proyecto Nova va bien»): NOVA no
    reacciona.
 6. Pulsa Ctrl+Shift+Space con NOVA minimizada y di «sube el volumen»: sube 10.
    «Pon el volumen en 30» lo deja en 30.
 7. Mientras NOVA habla, pulsa el atajo: se calla.
-8. «Oye Nova, cierra el bloc de notas»: NOVA dice que lo confirmes en la pantalla
+8. «Activación Nova, cierra el bloc de notas»: NOVA dice que lo confirmes en la pantalla
    y abre el chat con la tarjeta de permiso.
 9. En el chat, «Leer en voz alta» bajo una respuesta la lee.
 10. Apaga la escucha pasiva y guarda: NOVA ya no responde a la frase, pero el
@@ -83,8 +83,8 @@ Antes: descarga los modelos en Configuración → Voz y ponte los audífonos.
     ▶ junto a Alex suena con la voz natural en español latino. La VRAM sube unos 3 GB.
 13. Cambia a «Ligera» y guarda: la siguiente muestra suena con Kokoro al instante y
     la VRAM de Chatterbox se libera.
-14. Modo conversación: di «hey Nova, agenda gimnasio mañana». Cuando NOVA pregunte
-    la hora, responde «a las seis» sin decir «hey Nova». Después di «gracias»: el
+14. Modo conversación: di «activación Nova, agenda gimnasio mañana». Cuando NOVA pregunte
+    la hora, responde «a las seis» sin decir la frase. Después di «gracias»: el
     núcleo vuelve a esperar la frase. Si callas, a los 8 segundos vuelve solo.
 
 ### Agenda (fase 4)

@@ -1,7 +1,7 @@
 """Reconoce la frase de activación dentro de una transcripción.
 
 La frase se detecta en el texto que da Whisper, no con un modelo aparte. Así
-«Oye Nova, ¿qué hora es?» funciona de un solo tirón: lo que viene después de
+«Activación Nova, ¿qué hora es?» funciona de un solo tirón: lo que viene después de
 la frase es la orden. Whisper escribe la misma palabra de varias formas
 («Hey», «Ey», «Oye», «Oie», «Noba»), por eso cada palabra acepta variantes.
 """
@@ -17,6 +17,7 @@ VARIANTS: dict[str, frozenset[str]] = {
     "hey": frozenset({"hey", "hei", "hay", "ei", "ey", "eh", "he", "jey"}),
     "oye": frozenset({"oye", "oie", "olle", "oyé", "oyes", "oy"}),
     "nova": frozenset({"nova", "noba", "novah", "nowa", "nóva", "novas"}),
+    "activacion": frozenset({"activacion", "activasion", "actibacion", "activaciones"}),
 }
 
 # En modo estricto solo valen las variantes que casi nunca salen de otra cosa.
@@ -25,6 +26,7 @@ STRICT_VARIANTS: dict[str, frozenset[str]] = {
     "hey": frozenset({"hey", "hei", "ey", "jey"}),
     "oye": frozenset({"oye", "oie", "oyé"}),
     "nova": frozenset({"nova", "noba", "nóva"}),
+    "activacion": frozenset({"activacion", "activasion"}),
 }
 
 # Palabras pegadas que Whisper a veces junta.
@@ -39,10 +41,13 @@ JOINED: dict[str, tuple[str, ...]] = {
     "einova": ("hey", "nova"),
     "heinova": ("hey", "nova"),
     "jeinova": ("hey", "nova"),
+    "activacionnova": ("activacion", "nova"),
 }
 
 # En modo estricto no vale lo que también es una palabra de verdad («innova»).
-STRICT_JOINED = frozenset({"heynova", "eynova", "oyenova", "inova", "einova", "heinova", "jeinova"})
+STRICT_JOINED = frozenset(
+    {"heynova", "eynova", "oyenova", "inova", "einova", "heinova", "jeinova", "activacionnova"}
+)
 
 # La frase tiene que estar al principio: dentro de las primeras palabras.
 MAX_LEADING_WORDS = 2
@@ -118,3 +123,14 @@ class WakeMatcher:
                     rest = text[end:].lstrip(" ,.;:!?-–—").strip()
                     return WakeMatch(start=window[0][1], end=end, rest=rest)
         return None
+
+
+def stt_prompt(phrases: list[str], strict: bool) -> str:
+    """Texto que se le da a Whisper para que escriba bien el nombre.
+
+    En modo estricto solo lleva el nombre: si llevara la frase entera, Whisper
+    la «oye» en audios confusos (TikTok, videos) y NOVA se despierta sola.
+    """
+    if strict:
+        return "Nova."
+    return " ".join(f"{p.strip().capitalize()}." for p in phrases if p.strip())

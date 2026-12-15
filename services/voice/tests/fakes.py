@@ -45,11 +45,13 @@ class FakeStt:
         self.texts = texts
         self.device = device
         self.calls: list[float] = []
+        self.prompts: list[str] = []
 
     def load(self) -> str:
         return self.device
 
-    def transcribe(self, audio: np.ndarray, beam_size: int = 5) -> str:
+    def transcribe(self, audio: np.ndarray, beam_size: int = 5, prompt: str = "Nova.") -> str:
+        self.prompts.append(prompt)
         level = round(float(audio.max()), 2)
         self.calls.append(level)
         return self.texts.get(level, "")

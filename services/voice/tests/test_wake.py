@@ -81,3 +81,26 @@ def test_fast_hey_nova_keeps_only_the_command() -> None:
     match = WakeMatcher(PHRASES).find("Inova cuál es la clave para aprender inglés.")
     assert match is not None
     assert match.rest == "cuál es la clave para aprender inglés."
+
+
+@pytest.mark.parametrize(
+    "heard",
+    ["Activación Nova", "Activación, Nova, ¿qué hora es?", "activacion noba", "Activaciónnova"],
+)
+def test_activation_phrase(heard: str) -> None:
+    assert WakeMatcher(["activación nova"]).find(heard) is not None
+
+
+@pytest.mark.parametrize(
+    "heard",
+    ["Oye Nova", "Hey Nova", "La activación de la cuenta", "Mi activación nova no sirve"],
+)
+def test_activation_phrase_ignores_the_rest(heard: str) -> None:
+    assert WakeMatcher(["activación nova"]).find(heard) is None
+
+
+def test_strict_prompt_leaves_the_phrase_out() -> None:
+    from nova_voice.wake import stt_prompt
+
+    assert stt_prompt(["activación nova"], strict=True) == "Nova."
+    assert stt_prompt(["activación nova", "oye nova"], strict=False) == "Activación nova. Oye nova."

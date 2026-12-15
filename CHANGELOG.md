@@ -101,6 +101,10 @@ proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
 ### Cambiado
 
+- La frase de activación de fábrica ahora es «Activación Nova»: «Hey Nova» salía
+  sola en TikTok y videos. Si seguías con las frases de fábrica, cambian solas;
+  si pusiste las tuyas, se quedan. En modo estricto Whisper ya no recibe la frase
+  como pista, solo el nombre, para que no la «oiga» en audios confusos.
 - El consumo de NOVA en Rendimiento ahora suma la vista web y la voz natural.
 - Exportar la memoria la guarda en `Documentos\NOVA`.
 

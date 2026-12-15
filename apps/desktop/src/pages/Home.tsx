@@ -63,7 +63,7 @@ export function Home() {
             {greeting(now, tz)}, {config?.user.nickname ?? "Sam"}.
           </h1>
           <p className="mt-3 max-w-md text-fg-2">
-            {homeLine(listening, passive, hotkey)}
+            {homeLine(listening, passive, hotkey, config?.voice.wake_phrases ?? [])}
           </p>
           <div className="mt-5 flex gap-2">
             <button

@@ -43,7 +43,7 @@ export const CORE_LABELS: Record<CoreState, string> = {
 /** Estado del motor de voz, dicho para personas. */
 export const VOICE_LABELS: Record<VoiceState, string> = {
   apagado: "Micrófono apagado",
-  pasivo: "Esperando «Hey Nova»",
+  pasivo: "Esperando la frase de activación",
   escuchando: "Escuchando",
   cargando: "Cargando modelos",
   transcribiendo: "Entendiendo lo que dijiste",

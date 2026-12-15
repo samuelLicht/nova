@@ -73,6 +73,13 @@ impl Default for AppearanceConfig {
     }
 }
 
+/// Frase de activación de fábrica. Larga y rara a propósito: «Hey Nova» salía
+/// sola en videos y canciones.
+pub const DEFAULT_WAKE_PHRASE: &str = "activación nova";
+
+/// Las frases de fábrica de versiones anteriores.
+const OLD_WAKE_PHRASES: [&str; 2] = ["hey nova", "oye nova"];
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VoiceConfig {
@@ -116,11 +123,26 @@ pub const VOICES: &[&str] = &["ef_dora", "em_alex", "em_santa"];
 pub const TTS_ENGINES: &[&str] = &["chatterbox", "kokoro"];
 pub const WHISPER_MODELS: &[&str] = &["tiny", "base", "small", "large-v3-turbo"];
 
+impl VoiceConfig {
+    /// Si sigue con las frases de fábrica viejas, pasa a la nueva. Las que
+    /// eligió el usuario se quedan como están.
+    pub fn upgrade_wake_phrases(&mut self) {
+        let phrases: Vec<String> = self
+            .wake_phrases
+            .iter()
+            .map(|p| p.trim().to_lowercase())
+            .collect();
+        if phrases == OLD_WAKE_PHRASES {
+            self.wake_phrases = vec![DEFAULT_WAKE_PHRASE.into()];
+        }
+    }
+}
+
 impl Default for VoiceConfig {
     fn default() -> Self {
         Self {
             passive_listening: true,
-            wake_phrases: vec!["hey nova".into(), "oye nova".into()],
+            wake_phrases: vec![DEFAULT_WAKE_PHRASE.into()],
             wake_strict: true,
             tts_engine: "kokoro".into(),
             tts_voice: "ef_dora".into(),
@@ -316,7 +338,9 @@ impl Config {
             return Ok(Self::default());
         }
         let text = fs::read_to_string(&path)?;
-        let config: Self = toml::from_str(&text).map_err(|e| NovaError::Config(e.to_string()))?;
+        let mut config: Self =
+            toml::from_str(&text).map_err(|e| NovaError::Config(e.to_string()))?;
+        config.voice.upgrade_wake_phrases();
         config.validate()?;
         Ok(config)
     }
@@ -536,7 +560,7 @@ mod tests {
         assert!(config.validate().is_ok());
         assert_eq!(config.user.nickname, "Sam");
         assert_eq!(config.user.timezone, "America/Bogota");
-        assert_eq!(config.voice.wake_phrases, vec!["hey nova", "oye nova"]);
+        assert_eq!(config.voice.wake_phrases, vec!["activación nova"]);
         assert!(config.voice.wake_strict);
         assert!(config.voice.pause_in_calls);
         assert!(config.voice.call_apps.iter().any(|a| a == "discord"));
@@ -668,5 +692,20 @@ mod tests {
             &allowed_dir.join("no-existe.txt"),
             &allowed
         ));
+    }
+
+    #[test]
+    fn old_default_wake_phrases_move_to_the_new_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut config = Config::default();
+        config.voice.wake_phrases = vec!["hey nova".into(), "oye nova".into()];
+        config.save(dir.path()).unwrap();
+        let loaded = Config::load(dir.path()).unwrap();
+        assert_eq!(loaded.voice.wake_phrases, vec!["activación nova"]);
+
+        config.voice.wake_phrases = vec!["hey nova".into(), "jarvis".into()];
+        config.save(dir.path()).unwrap();
+        let loaded = Config::load(dir.path()).unwrap();
+        assert_eq!(loaded.voice.wake_phrases, vec!["hey nova", "jarvis"]);
     }
 }
