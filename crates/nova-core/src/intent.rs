@@ -83,6 +83,10 @@ const REMEMBER: &[&str] = &[
     "recuerd", "acuerd", "guarda", "anot", "apunt", "memori", "aprend", "sab", "remember",
 ];
 const ROUTINE: &[&str] = &["rutina", "modo", "activ", "empez", "comenz"];
+const SETUP: &[&str] = &[
+    "crea", "cree", "creal", "configur", "program", "arma", "armal", "hazm", "haz", "pon", "ponla",
+    "ponlo", "guarda", "confirm", "agreg", "anad",
+];
 const DONE: &[&str] = &[
     "hice", "hech", "termin", "list", "complet", "acab", "marc", "ya",
 ];
@@ -133,6 +137,7 @@ fn triggers(tool: &str) -> Option<Vec<&'static [&'static str]>> {
         "memoria_guardar" => vec![REMEMBER],
         "memoria_olvidar" => vec![DELETE],
         "rutina_ejecutar" => vec![ROUTINE, OPEN],
+        "rutina_crear" => vec![ROUTINE, SETUP],
         _ => return None,
     })
 }
@@ -187,6 +192,7 @@ const ACTION_TOOLS: &[&str] = &[
     "nota_crear",
     "memoria_guardar",
     "rutina_ejecutar",
+    "rutina_crear",
 ];
 
 /// El texto con el que se revisa el pedido. Si NOVA terminó su respuesta
@@ -372,6 +378,8 @@ mod tests {
         assert!(ok("memoria_olvidar", "Olvía mi horario de guitarra."));
         assert!(ok("rutina_ejecutar", "inicia mi rutina de estudio"));
         assert!(ok("rutina_ejecutar", "activa el modo noche"));
+        assert!(ok("rutina_crear", "crea una rutina que se llame estudio"));
+        assert!(ok("rutina_crear", "Configuralo ahora."));
     }
 
     #[test]

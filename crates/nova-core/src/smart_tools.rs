@@ -4,7 +4,7 @@ use serde_json::{Map, Value};
 
 use crate::error::{NovaError, Result};
 use crate::memory::{Memories, Memory, KINDS};
-use crate::routines::{self, Routines};
+use crate::routines::{self, RoutineInput, Routines, Step};
 use crate::tools::{Param, ParamKind, Risk, ToolContext, ToolOutcome, ToolSpec, Toolbox};
 
 pub(crate) static SMART_TOOLS: &[ToolSpec] = &[
@@ -75,6 +75,46 @@ pub(crate) static SMART_TOOLS: &[ToolSpec] = &[
         }],
     },
     ToolSpec {
+        name: "rutina_crear",
+        label: "Crear rutina",
+        description: "Crea una rutina nueva cuando el usuario la pide («crea la rutina estudio \
+                      que pause la música y abra VS Code a las 11:15»). Llámala en ese momento, \
+                      sin preguntar si la configuras ahora. Si falta un paso que no sabes hacer, \
+                      te lo dice.",
+        risk: Risk::Cambio,
+        params: &[
+            Param {
+                name: "nombre",
+                description: "Nombre corto de la rutina, por ejemplo 'Estudio'.",
+                kind: ParamKind::Text,
+                required: true,
+            },
+            Param {
+                name: "pasos",
+                description: "Lo que hace, en orden y separado por comas, por ejemplo \
+                              'pausar la música, abrir vscode, temporizador de 25 minutos'. \
+                              Sabe: pausar o reanudar la música, siguiente o anterior canción, \
+                              detener la música, abrir una app o una página, temporizador, \
+                              volumen (subir, bajar, silenciar o a un número).",
+                kind: ParamKind::Text,
+                required: true,
+            },
+            Param {
+                name: "hora",
+                description: "Opcional: a qué hora corre sola, por ejemplo '11:15' o 'a las 7 pm'.",
+                kind: ParamKind::Text,
+                required: false,
+            },
+            Param {
+                name: "dias",
+                description:
+                    "Opcional: qué días, por ejemplo 'lunes a viernes'. Todos si no se dice.",
+                kind: ParamKind::Text,
+                required: false,
+            },
+        ],
+    },
+    ToolSpec {
         name: "rutina_listar",
         label: "Ver rutinas",
         description: "Lista las rutinas guardadas con sus pasos y horarios.",
@@ -98,6 +138,13 @@ pub(crate) fn execute(
         "memoria_buscar" => buscar(text("consulta"), ctx),
         "memoria_olvidar" => olvidar(text("que").unwrap_or_default(), ctx),
         "rutina_ejecutar" => rutina(text("nombre").unwrap_or_default(), ctx),
+        "rutina_crear" => crear_rutina(
+            text("nombre").unwrap_or_default(),
+            text("pasos").unwrap_or_default(),
+            text("hora"),
+            text("dias"),
+            ctx,
+        ),
         "rutina_listar" => listar(ctx),
         _ => return None,
     };
@@ -272,6 +319,247 @@ fn olvidar(que: &str, ctx: &ToolContext) -> Result<ToolOutcome> {
     }
 }
 
+/// Apps que se pueden abrir, con otras formas de decirlas.
+const APP_NAMES: &[(&str, &[&str])] = &[
+    (
+        "vscode",
+        &[
+            "vscode",
+            "vs code",
+            "visual studio code",
+            "visual studio",
+            "code",
+        ],
+    ),
+    ("spotify", &["spotify"]),
+    ("discord", &["discord"]),
+    ("steam", &["steam"]),
+    (
+        "navegador",
+        &["navegador", "chrome", "edge", "firefox", "brave", "opera"],
+    ),
+    ("explorador", &["explorador", "archivos"]),
+    ("calculadora", &["calculadora"]),
+    ("bloc_de_notas", &["bloc de notas", "notepad", "bloc"]),
+    ("configuracion", &["configuracion", "ajustes"]),
+    ("administrador_de_tareas", &["administrador de tareas"]),
+    ("terminal", &["terminal", "consola", "cmd", "powershell"]),
+];
+
+fn has(text: &str, words: &[&str]) -> bool {
+    let list: Vec<&str> = text.split_whitespace().collect();
+    words.iter().any(|w| {
+        if w.contains(' ') {
+            text.contains(w)
+        } else {
+            list.iter().any(|t| t.starts_with(w))
+        }
+    })
+}
+
+fn number(text: &str) -> Option<u32> {
+    text.split_whitespace()
+        .find_map(|w| w.trim_end_matches('%').parse().ok())
+}
+
+/// «25 minutos», «una hora»: lo que dura un temporizador.
+fn duration(text: &str) -> String {
+    let unit = if has(text, &["hora"]) {
+        "horas"
+    } else if has(text, &["segundo"]) {
+        "segundos"
+    } else {
+        "minutos"
+    };
+    match number(text) {
+        Some(n) => format!("{n} {unit}"),
+        None if unit == "horas" => "1 hora".into(),
+        None => "25 minutos".into(),
+    }
+}
+
+/// Convierte un paso dicho con palabras en una herramienta.
+fn step_from(part: &str) -> Option<Step> {
+    let t = fold(part);
+    let t = t.trim();
+    let step = |tool: &str, args: Value| Step {
+        tool: tool.into(),
+        args: args.as_object().cloned().unwrap_or_default(),
+    };
+    if has(
+        t,
+        &["temporiz", "pomodoro", "cronometr", "cuenta regresiva"],
+    ) {
+        return Some(step(
+            "temporizador",
+            serde_json::json!({ "duracion": duration(t) }),
+        ));
+    }
+    if has(t, &["volumen", "silenci", "mute"]) {
+        let (accion, nivel) = if has(t, &["silenci", "mute"]) {
+            ("silenciar", None)
+        } else if has(t, &["sub", "aument"]) {
+            ("subir", number(t))
+        } else if has(t, &["baj", "disminu"]) {
+            ("bajar", number(t))
+        } else {
+            ("fijar", Some(number(t)?))
+        };
+        let mut args = serde_json::json!({ "accion": accion });
+        if let Some(n) = nivel {
+            args["nivel"] = Value::String(n.min(100).to_string());
+        }
+        return Some(step("volumen", args));
+    }
+    let music = has(t, &["music", "cancion", "spotify", "tema", "reproduc"]);
+    if has(t, &["siguiente", "salta", "proxima"]) && (music || !has(t, &["abr"])) {
+        return Some(step(
+            "multimedia",
+            serde_json::json!({ "accion": "siguiente" }),
+        ));
+    }
+    if has(t, &["anterior"]) {
+        return Some(step(
+            "multimedia",
+            serde_json::json!({ "accion": "anterior" }),
+        ));
+    }
+    if has(t, &["paus", "reanud", "play"]) {
+        return Some(step(
+            "multimedia",
+            serde_json::json!({ "accion": "pausar_reanudar" }),
+        ));
+    }
+    if music && has(t, &["deten", "para", "pare", "quita", "apaga"]) {
+        return Some(step(
+            "multimedia",
+            serde_json::json!({ "accion": "detener" }),
+        ));
+    }
+    let raw = part.to_lowercase();
+    if let Some(url) = raw.split_whitespace().find(|w| {
+        w.starts_with("http")
+            || [".com", ".co", ".org", ".net", ".io"]
+                .iter()
+                .any(|d| w.contains(d))
+    }) {
+        return Some(step("abrir_web", serde_json::json!({ "url": url })));
+    }
+    if has(t, &["abr", "inici", "lanz", "ejecut", "pon"])
+        || APP_NAMES.iter().any(|(_, n)| has(t, n))
+    {
+        let app = APP_NAMES
+            .iter()
+            .find(|(_, names)| has(t, names))
+            .map(|(app, _)| *app)?;
+        return Some(step("abrir_app", serde_json::json!({ "app": app })));
+    }
+    None
+}
+
+/// Parte «pausar la música y abrir vscode, luego un temporizador» en pasos.
+fn split_steps(text: &str) -> Vec<String> {
+    let mut parts = vec![text.to_string()];
+    for sep in [
+        ";",
+        ",",
+        " y luego ",
+        " luego ",
+        " despues ",
+        " después ",
+        " y ",
+    ] {
+        parts = parts
+            .iter()
+            .flat_map(|p| p.split(sep).map(str::to_string).collect::<Vec<_>>())
+            .collect();
+    }
+    parts
+        .into_iter()
+        .map(|p| p.trim().to_string())
+        .filter(|p| !p.is_empty())
+        .collect()
+}
+
+fn crear_rutina(
+    nombre: &str,
+    pasos: &str,
+    hora: Option<&str>,
+    dias: Option<&str>,
+    ctx: &ToolContext,
+) -> Result<ToolOutcome> {
+    let store = Routines::new(db(ctx)?);
+    let mut steps = Vec::new();
+    let mut unknown = Vec::new();
+    for part in split_steps(pasos) {
+        match step_from(&part) {
+            Some(s) => steps.push(s),
+            None => unknown.push(part),
+        }
+    }
+    if !unknown.is_empty() || steps.is_empty() {
+        let missing = if unknown.is_empty() {
+            "No entendí ningún paso.".to_string()
+        } else {
+            format!("No sé hacer en una rutina: {}.", unknown.join("; "))
+        };
+        return Ok(ToolOutcome::fail(format!(
+            "No creé la rutina. {missing} Dile qué pasos sí puedes poner (música, abrir apps o \
+             páginas, temporizador, volumen) y pregúntale si la creas sin esos; los demás se \
+             agregan en Automatizaciones."
+        )));
+    }
+    let at_time = match hora.map(str::trim).filter(|h| !h.is_empty()) {
+        None => None,
+        Some(h) if crate::config::parse_clock(h).is_some() => Some(h.to_string()),
+        Some(h) => {
+            let when = crate::when::parse_when(h, ctx.host.now())
+                .ok()
+                .filter(|w| w.has_time)
+                .ok_or_else(|| NovaError::Tool(format!("no entendí la hora «{h}»")))?;
+            Some(when.at.format("%H:%M").to_string())
+        }
+    };
+    let input = RoutineInput {
+        name: nombre.trim().to_string(),
+        phrase: String::new(),
+        steps,
+        at_time,
+        days: dias.unwrap_or_default().to_string(),
+        enabled: true,
+    };
+    let toolbox = Toolbox::default();
+    let routine = store.save(None, &input, &toolbox)?;
+    let labels: Vec<String> = routine
+        .steps
+        .iter()
+        .map(|s| {
+            let label = toolbox.get(&s.tool).map(|t| t.label).unwrap_or(&s.tool);
+            let detail: Vec<String> = s
+                .args
+                .values()
+                .filter_map(Value::as_str)
+                .map(|v| v.replace('_', " "))
+                .collect();
+            if detail.is_empty() {
+                label.to_string()
+            } else {
+                format!("{label} ({})", detail.join(", "))
+            }
+        })
+        .collect();
+    let when = match &routine.at_time {
+        Some(t) if routine.days.is_empty() => format!(", todos los días a las {t}"),
+        Some(t) => format!(", {} a las {t}", routine.days.join(", ")),
+        None => String::new(),
+    };
+    let summary = format!("Creé la rutina «{}»{when}", routine.name);
+    Ok(ToolOutcome::ok(
+        summary.clone(),
+        format!("{summary}. Pasos: {}.", labels.join("; ")),
+    ))
+}
+
 fn rutina(nombre: &str, ctx: &ToolContext) -> Result<ToolOutcome> {
     let store = Routines::new(db(ctx)?);
     let Some(routine) = store.find(nombre)? else {
@@ -443,6 +731,56 @@ mod tests {
             tb.target("cerrar_app", &json!({ "proceso": "chrome" }), &ctx),
             None
         );
+    }
+
+    #[test]
+    fn creates_a_routine_from_words() {
+        let db = Database::open_in_memory().unwrap();
+        let host = FakeHost::default();
+        let o = run(
+            "rutina_crear",
+            json!({
+                "nombre": "Estudio",
+                "pasos": "pausar Spotify y abrir VS Code, temporizador de 25 minutos",
+                "hora": "a las 7 y cuarto de la noche"
+            }),
+            &db,
+            &host,
+        );
+        assert!(o.ok, "{}", o.content);
+        let r = Routines::new(&db).find("estudio").unwrap().unwrap();
+        let tools: Vec<&str> = r.steps.iter().map(|s| s.tool.as_str()).collect();
+        assert_eq!(tools, ["multimedia", "abrir_app", "temporizador"]);
+        assert_eq!(r.steps[1].args["app"], "vscode");
+        assert_eq!(r.steps[2].args["duracion"], "25 minutos");
+        assert_eq!(r.at_time.as_deref(), Some("19:15"));
+        assert!(o.summary.contains("19:15"));
+    }
+
+    #[test]
+    fn routine_steps_it_cannot_do_are_named() {
+        let db = Database::open_in_memory().unwrap();
+        let host = FakeHost::default();
+        let o = run(
+            "rutina_crear",
+            json!({ "nombre": "Noche", "pasos": "baja el volumen a 20, apaga las luces" }),
+            &db,
+            &host,
+        );
+        assert!(!o.ok);
+        assert!(o.content.contains("apaga las luces"));
+        assert!(Routines::new(&db).list().unwrap().is_empty());
+    }
+
+    #[test]
+    fn reads_routine_steps() {
+        let tool = |p: &str| step_from(p).map(|s| s.tool);
+        assert_eq!(tool("silenciar").as_deref(), Some("volumen"));
+        assert_eq!(tool("volumen al 30").as_deref(), Some("volumen"));
+        assert_eq!(tool("siguiente canción").as_deref(), Some("multimedia"));
+        assert_eq!(tool("abre youtube.com").as_deref(), Some("abrir_web"));
+        assert_eq!(tool("abrir discord").as_deref(), Some("abrir_app"));
+        assert_eq!(tool("cocinar pasta"), None);
     }
 
     #[test]

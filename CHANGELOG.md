@@ -85,6 +85,9 @@ proyecto usa [versionado semántico](https://semver.org/lang/es/).
 - Activación estricta (encendida de fábrica): la frase tiene que abrir lo que se
   dice y sonar clara, y NOVA ignora lo que Whisper marca como música o video.
 - Al pedir permiso, NOVA dice qué va a tocar y qué puede pasar en cada acción.
+- Crear rutinas hablando («crea la rutina estudio que pause la música y abra VS
+  Code a las 11:15»): entiende música, abrir apps o páginas, temporizador y
+  volumen, y dice qué pasos no sabe poner.
 
 ### Cambiado
 

@@ -284,6 +284,7 @@ fn run_turn(
                 state.agenda.sync_now_soon();
                 crate::agenda::changed(app);
                 let _ = app.emit("memory-changed", ());
+                let _ = app.emit("routines-changed", ());
             }
             _ => {}
         }
