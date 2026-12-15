@@ -78,7 +78,7 @@ const CHANGE: &[&str] = &[
     "renombr",
     "titul",
 ];
-const DELETE: &[&str] = &["borr", "elimin", "quit", "cancel", "anul", "sac", "olvid"];
+const DELETE: &[&str] = &["borr", "elimin", "quit", "cancel", "anul", "sac", "olvi"];
 const REMEMBER: &[&str] = &[
     "recuerd", "acuerd", "guarda", "anot", "apunt", "memori", "aprend", "sab", "remember",
 ];
@@ -368,6 +368,8 @@ mod tests {
         ));
         assert!(ok("memoria_guardar", "acuérdate de que no tomo café"));
         assert!(ok("memoria_olvidar", "olvida mi horario anterior"));
+        // Whisper a veces escribe «olvía».
+        assert!(ok("memoria_olvidar", "Olvía mi horario de guitarra."));
         assert!(ok("rutina_ejecutar", "inicia mi rutina de estudio"));
         assert!(ok("rutina_ejecutar", "activa el modo noche"));
     }
