@@ -70,6 +70,9 @@ impl Default for AppearanceConfig {
 pub struct VoiceConfig {
     pub passive_listening: bool,
     pub wake_phrases: Vec<String>,
+    /// Activación estricta: la frase tiene que abrir lo que se dijo y sonar
+    /// clara, y se ignora lo que Whisper marca como música o video.
+    pub wake_strict: bool,
     /// «chatterbox» (voz natural en la GPU) o «kokoro» (voz ligera).
     pub tts_engine: String,
     pub tts_voice: String,
@@ -102,6 +105,7 @@ impl Default for VoiceConfig {
         Self {
             passive_listening: true,
             wake_phrases: vec!["hey nova".into(), "oye nova".into()],
+            wake_strict: true,
             tts_engine: "kokoro".into(),
             tts_voice: "ef_dora".into(),
             tts_speed: 1.0,
@@ -478,6 +482,7 @@ mod tests {
         assert_eq!(config.user.nickname, "Sam");
         assert_eq!(config.user.timezone, "America/Bogota");
         assert_eq!(config.voice.wake_phrases, vec!["hey nova", "oye nova"]);
+        assert!(config.voice.wake_strict);
     }
 
     #[test]

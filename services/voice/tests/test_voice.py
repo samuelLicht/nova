@@ -63,6 +63,21 @@ def test_other_speech_is_ignored_and_never_reaches_the_big_model(tmp_path: Path)
     voice.shutdown()
 
 
+def test_music_with_the_phrase_does_not_wake_it(tmp_path: Path) -> None:
+    comps = FakeComponents(
+        tmp_path,
+        frames=utterance(0.3, 1.5) + silence(1.0),
+        wake={0.3: "♪ Hey Nova ♪"},
+        stt={0.3: "no debería usarse"},
+    )
+    voice, events = engine(comps)
+    voice.configure({"passive": True})
+    time.sleep(0.6)
+    assert not events.of("wake")
+    assert comps.stt.calls == []
+    voice.shutdown()
+
+
 def test_hotkey_listens_without_phrase_and_closes_the_mic_after(tmp_path: Path) -> None:
     comps = FakeComponents(
         tmp_path,

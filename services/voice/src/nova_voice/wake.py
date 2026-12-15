@@ -19,6 +19,14 @@ VARIANTS: dict[str, frozenset[str]] = {
     "nova": frozenset({"nova", "noba", "novah", "nowa", "nóva", "novas"}),
 }
 
+# En modo estricto solo valen las variantes que casi nunca salen de otra cosa.
+# «he», «eh», «hay» o «novas» aparecen solos en canciones y videos.
+STRICT_VARIANTS: dict[str, frozenset[str]] = {
+    "hey": frozenset({"hey", "hei", "ey", "jey"}),
+    "oye": frozenset({"oye", "oie", "oyé"}),
+    "nova": frozenset({"nova", "noba", "nóva"}),
+}
+
 # Palabras pegadas que Whisper a veces junta.
 JOINED: dict[str, tuple[str, ...]] = {
     "heynova": ("hey", "nova"),
@@ -33,8 +41,15 @@ JOINED: dict[str, tuple[str, ...]] = {
     "jeinova": ("hey", "nova"),
 }
 
+# En modo estricto no vale lo que también es una palabra de verdad («innova»).
+STRICT_JOINED = frozenset({"heynova", "eynova", "oyenova", "inova", "einova", "heinova", "jeinova"})
+
 # La frase tiene que estar al principio: dentro de las primeras palabras.
 MAX_LEADING_WORDS = 2
+
+# Marcas que Whisper pone cuando lo que oye es música o un video, no una persona.
+MUSIC_MARKS = ("♪", "♫", "[música]", "(música)", "[music]", "(music)", "[musica]", "(musica)")
+MUSIC_PHRASES = ("subtitulos", "suscribete", "gracias por ver")
 
 _WORD = re.compile(r"[^\W_]+", re.UNICODE)
 
@@ -45,9 +60,19 @@ def normalize(word: str) -> str:
     return "".join(c for c in decomposed if unicodedata.category(c) != "Mn")
 
 
-def _accepts(expected: str, heard: str) -> bool:
+def looks_like_media(text: str) -> bool:
+    """¿Whisper marcó el audio como música o como el final de un video?"""
+    lowered = text.lower()
+    if any(mark in lowered for mark in MUSIC_MARKS):
+        return True
+    plain = normalize(lowered)
+    return any(phrase in plain for phrase in MUSIC_PHRASES)
+
+
+def _accepts(expected: str, heard: str, strict: bool) -> bool:
     key = normalize(expected)
-    options = VARIANTS.get(key, frozenset({key}))
+    table = STRICT_VARIANTS if strict else VARIANTS
+    options = table.get(key, frozenset({key}))
     return heard in {normalize(o) for o in options}
 
 
@@ -61,9 +86,13 @@ class WakeMatch:
 
 
 class WakeMatcher:
-    def __init__(self, phrases: list[str]) -> None:
+    """`strict`: la frase tiene que abrir lo que se dijo y sonar clara. Así no
+    la despiertan canciones ni videos; apagado acepta más variantes."""
+
+    def __init__(self, phrases: list[str], strict: bool = True) -> None:
         parsed = [tuple(normalize(w) for w in _WORD.findall(p)) for p in phrases]
         self.phrases = [p for p in parsed if p]
+        self.strict = strict
         if not self.phrases:
             raise ValueError("no hay frases de activación")
 
@@ -71,18 +100,20 @@ class WakeMatcher:
         words: list[tuple[str, int, int]] = []
         for m in _WORD.finditer(text):
             heard = normalize(m.group())
-            if heard in JOINED:
+            if heard in JOINED and (not self.strict or heard in STRICT_JOINED):
                 for part in JOINED[heard]:
                     words.append((part, m.start(), m.end()))
             else:
                 words.append((heard, m.start(), m.end()))
 
-        for first in range(min(MAX_LEADING_WORDS + 1, len(words))):
+        leading = 0 if self.strict else MAX_LEADING_WORDS
+        for first in range(min(leading + 1, len(words))):
             for phrase in self.phrases:
                 window = words[first : first + len(phrase)]
                 if len(window) < len(phrase):
                     continue
-                if all(_accepts(e, h[0]) for e, h in zip(phrase, window, strict=True)):
+                pairs = zip(phrase, window, strict=True)
+                if all(_accepts(e, h[0], self.strict) for e, h in pairs):
                     end = window[-1][2]
                     rest = text[end:].lstrip(" ,.;:!?-–—").strip()
                     return WakeMatch(start=window[0][1], end=end, rest=rest)

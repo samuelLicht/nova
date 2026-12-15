@@ -1,6 +1,6 @@
 import pytest
 
-from nova_voice.wake import WakeMatcher, normalize
+from nova_voice.wake import WakeMatcher, looks_like_media, normalize
 
 PHRASES = ["hey nova", "oye nova"]
 
@@ -14,13 +14,29 @@ PHRASES = ["hey nova", "oye nova"]
         "oie noba",
         "Oyenova",
         "¡Oye, Nova!",
-        "Bueno, oye Nova",
         "Inova, cuál es",
-        "Innova cuál es",
     ],
 )
 def test_finds_phrase_with_whisper_spellings(heard: str) -> None:
     assert WakeMatcher(PHRASES).find(heard) is not None
+
+
+@pytest.mark.parametrize("heard", ["Bueno, oye Nova", "Innova cuál es", "Eh nova", "He, Nova"])
+def test_loose_mode_accepts_more(heard: str) -> None:
+    assert WakeMatcher(PHRASES, strict=False).find(heard) is not None
+    assert WakeMatcher(PHRASES).find(heard) is None
+
+
+@pytest.mark.parametrize(
+    "heard",
+    ["♪ Hey Nova ♪", "[Música] oye nova", "Subtítulos realizados por la comunidad", "¡Suscríbete!"],
+)
+def test_spots_music_and_videos(heard: str) -> None:
+    assert looks_like_media(heard)
+
+
+def test_people_are_not_media() -> None:
+    assert not looks_like_media("Oye Nova, pon música")
 
 
 @pytest.mark.parametrize(
@@ -62,6 +78,6 @@ def test_normalize() -> None:
 
 
 def test_fast_hey_nova_keeps_only_the_command() -> None:
-    match = WakeMatcher(PHRASES).find("Innova cuál es la clave para aprender inglés.")
+    match = WakeMatcher(PHRASES).find("Inova cuál es la clave para aprender inglés.")
     assert match is not None
     assert match.rest == "cuál es la clave para aprender inglés."

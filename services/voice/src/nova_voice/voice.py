@@ -29,7 +29,7 @@ from .natural import installed as natural_installed
 from .tts import SAMPLE_RATE as TTS_RATE
 from .tts import VOICES, chime, speakable
 from .vad import SAMPLE_RATE, Segmenter, SegmenterConfig
-from .wake import WakeMatcher
+from .wake import WakeMatcher, looks_like_media
 
 log = logging.getLogger("nova_voice")
 
@@ -63,6 +63,8 @@ class TextToSpeech(Protocol):
 class Settings:
     passive: bool = True
     wake_phrases: list[str] = field(default_factory=lambda: ["hey nova", "oye nova"])
+    # Estricta: la frase abre lo que se dijo y suena clara; ignora música y videos.
+    wake_strict: bool = True
     voice: str = "ef_dora"
     speed: float = 1.0
     input_device: str | None = None
@@ -84,6 +86,8 @@ class Settings:
         if isinstance(phrases, list) and all(isinstance(p, str) for p in phrases):
             WakeMatcher(phrases)  # falla si no queda ninguna frase válida
             changes["wake_phrases"] = phrases
+        if isinstance(data.get("wake_strict"), bool):
+            changes["wake_strict"] = data["wake_strict"]
         if data.get("voice") in VOICES:
             changes["voice"] = data["voice"]
         speed = data.get("speed")
@@ -179,7 +183,7 @@ class VoiceEngine:
         self.c = components
         self.emit = emit
         self.settings = Settings()
-        self.matcher = WakeMatcher(self.settings.wake_phrases)
+        self.matcher = WakeMatcher(self.settings.wake_phrases, self.settings.wake_strict)
         self._lock = threading.RLock()
         self.mode = "apagado"
         self.speaking = False
@@ -232,7 +236,7 @@ class VoiceEngine:
         with self._lock:
             old = self.settings
             self.settings = old.updated(data)
-            self.matcher = WakeMatcher(self.settings.wake_phrases)
+            self.matcher = WakeMatcher(self.settings.wake_phrases, self.settings.wake_strict)
             models_changed = (old.wake_model, old.stt_model) != (
                 self.settings.wake_model,
                 self.settings.stt_model,
@@ -560,6 +564,8 @@ class VoiceEngine:
         head_len = int(WAKE_HEAD_SECONDS * SAMPLE_RATE)
         head = audio[:head_len]
         heard = self._wake_stt.transcribe(head, beam_size=WAKE_BEAM)
+        if self.settings.wake_strict and looks_like_media(heard):
+            return
         match = self.matcher.find(heard)
         if match is None:
             return

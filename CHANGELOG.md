@@ -82,6 +82,9 @@ proyecto usa [versionado semántico](https://semver.org/lang/es/).
 - Modo conversación: después de responder por voz, NOVA sigue escuchando unos
   segundos (8 por defecto) para que contestes sin repetir «hey Nova». «Gracias» o
   «eso es todo» lo terminan. Se cambia en Configuración → Voz.
+- Activación estricta (encendida de fábrica): la frase tiene que abrir lo que se
+  dice y sonar clara, y NOVA ignora lo que Whisper marca como música o video.
+- Al pedir permiso, NOVA dice qué va a tocar y qué puede pasar en cada acción.
 
 ### Cambiado
 
@@ -102,6 +105,8 @@ proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
 ### Corregido
 
+- «Olvidar» ya no borra un recuerdo que solo se parece al pedido: pregunta si
+  es ese.
 - NOVA a veces decía «He creado el evento» sin llamar la herramienta. Ahora, si
   dice que hizo algo sin hacerlo, ese texto se quita y se le pide que lo haga de
   verdad.

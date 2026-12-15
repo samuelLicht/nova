@@ -99,6 +99,7 @@ fn settings(voice: &VoiceConfig) -> Value {
     json!({
         "passive": voice.passive_listening,
         "wake_phrases": voice.wake_phrases,
+        "wake_strict": voice.wake_strict,
         "engine": voice.tts_engine,
         "voice": voice.tts_voice,
         "speed": voice.tts_speed,
@@ -448,5 +449,6 @@ mod tests {
         assert_eq!(value["output_device"], Value::Null);
         assert_eq!(value["stt_model"], "large-v3-turbo");
         assert_eq!(value["wake_phrases"], json!(["hey nova", "oye nova"]));
+        assert_eq!(value["wake_strict"], json!(true));
     }
 }

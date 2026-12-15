@@ -8,6 +8,7 @@ export interface Config {
   voice: {
     passive_listening: boolean;
     wake_phrases: string[];
+    wake_strict: boolean;
     tts_engine: "chatterbox" | "kokoro";
     tts_voice: string;
     input_device: string | null;

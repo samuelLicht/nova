@@ -144,6 +144,12 @@ export function Settings() {
           onChange={(v) => update((c) => (c.voice.passive_listening = v))}
         />
         <Toggle
+          label="Activación estricta"
+          description="La frase tiene que ir al principio y sonar clara, y NOVA no hace caso a la música ni a los videos. Apágala si te cuesta despertarla."
+          checked={draft.voice.wake_strict}
+          onChange={(v) => update((c) => (c.voice.wake_strict = v))}
+        />
+        <Toggle
           label="Sonido al activarse"
           checked={draft.voice.activation_sound}
           onChange={(v) => update((c) => (c.voice.activation_sound = v))}
