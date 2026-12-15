@@ -111,6 +111,13 @@ export function applyEvent(messages: UiMessage[], event: ChatEvent): UiMessage[]
     case "round":
       if (current.text.trim()) current.text = `${current.text.trimEnd()}\n\n`;
       break;
+    case "retract": {
+      // NOVA dijo que hizo algo sin hacerlo: ese texto se quita y se intenta de nuevo.
+      const cut = event.text.trim();
+      const body = current.text.trimEnd();
+      if (cut && body.endsWith(cut)) current.text = body.slice(0, body.length - cut.length);
+      break;
+    }
     case "tool_start":
       current.tools.push({
         id: event.id,

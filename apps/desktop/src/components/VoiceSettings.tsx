@@ -25,6 +25,8 @@ const STT_MODELS = [
   { id: "base", label: "Ligero (base, 0,15 GB)" },
 ];
 
+const CONVERSATION_SECS = [5, 8, 12, 20];
+
 const inputClass =
   "w-full rounded-lg border border-line bg-raised px-3 py-2 text-sm text-fg placeholder:text-fg-3 focus:border-accent focus:outline-none";
 
@@ -69,6 +71,28 @@ export function VoiceSettings({ draft, update }: { draft: Config; update: (fn: (
         checked={v.speak_replies}
         onChange={(x) => update((c) => (c.voice.speak_replies = x))}
       />
+      <Toggle
+        label="Modo conversación"
+        description="Después de responderte, NOVA sigue escuchando unos segundos para que contestes sin decir «hey Nova». Di «gracias» o «eso es todo» para terminar."
+        checked={v.conversation_secs > 0}
+        onChange={(x) => update((c) => (c.voice.conversation_secs = x ? 8 : 0))}
+      />
+      {v.conversation_secs > 0 && (
+        <label className="mt-2 block text-sm">
+          <span className="mb-1.5 block text-fg-2">Te espera</span>
+          <select
+            className={inputClass}
+            value={v.conversation_secs}
+            onChange={(e) => update((c) => (c.voice.conversation_secs = Number(e.target.value)))}
+          >
+            {CONVERSATION_SECS.map((s) => (
+              <option key={s} value={s}>
+                {s} segundos
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <Toggle
         label="Núcleo flotante"
         description="Un núcleo pequeño en la esquina mientras NOVA te escucha o habla."

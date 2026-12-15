@@ -107,6 +107,7 @@ fn settings(voice: &VoiceConfig) -> Value {
         "chime": voice.activation_sound,
         "wake_model": voice.wake_model,
         "stt_model": voice.stt_model,
+        "follow_up": voice.conversation_secs,
     })
 }
 
@@ -199,8 +200,10 @@ fn finished(app: &AppHandle, outcome: TurnOutcome) {
         None if outcome.stopped || outcome.content.trim().is_empty() => None,
         None => speak_replies.then(|| outcome.content.clone()),
     };
+    // Solo una respuesta de verdad abre el modo conversación, no un error.
+    let answered = outcome.error.is_none();
     match reply {
-        Some(text) => speak(app, &text),
+        Some(text) => send_speech(app, &text, answered),
         None => refresh_core(app),
     }
 }
@@ -218,10 +221,21 @@ pub fn say(app: &AppHandle, text: &str) {
 }
 
 fn speak(app: &AppHandle, text: &str) {
+    send_speech(app, text, false);
+}
+
+/// `follow_up`: al terminar de hablar sigue escuchando unos segundos para que
+/// puedas responder sin repetir la frase de activación (modo conversación).
+fn send_speech(app: &AppHandle, text: &str, follow_up: bool) {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     let Some(link) = link(app) else { return };
     let id = format!("r{}", NEXT.fetch_add(1, Ordering::Relaxed));
-    link.send(json!({ "type": "speak", "speak_id": id, "text": text }));
+    link.send(json!({
+        "type": "speak",
+        "speak_id": id,
+        "text": text,
+        "follow_up": follow_up,
+    }));
 }
 
 /// El atajo: si escucha, deja de escuchar; si habla, se calla; si no, escucha.

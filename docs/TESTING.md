@@ -83,6 +83,9 @@ Antes: descarga los modelos en Configuración → Voz y ponte los audífonos.
     ▶ junto a Alex suena con la voz natural en español latino. La VRAM sube unos 3 GB.
 13. Cambia a «Ligera» y guarda: la siguiente muestra suena con Kokoro al instante y
     la VRAM de Chatterbox se libera.
+14. Modo conversación: di «hey Nova, agenda gimnasio mañana». Cuando NOVA pregunte
+    la hora, responde «a las seis» sin decir «hey Nova». Después di «gracias»: el
+    núcleo vuelve a esperar la frase. Si callas, a los 8 segundos vuelve solo.
 
 ### Agenda (fase 4)
 

@@ -71,6 +71,8 @@ class Settings:
     wake_model: str = "base"
     stt_model: str = "large-v3-turbo"
     listen_timeout: float = 8.0
+    # Modo conversación: segundos que sigue escuchando después de responder. 0 lo apaga.
+    follow_up: float = 8.0
     # chatterbox: voz natural en la GPU (con Kokoro de respaldo). kokoro: voz ligera.
     engine: str = "kokoro"
 
@@ -92,6 +94,10 @@ class Settings:
                 changes[key] = data[key] or None
         if isinstance(data.get("chime"), bool):
             changes["chime"] = data["chime"]
+        follow = data.get("follow_up")
+        if isinstance(follow, int | float) and not isinstance(follow, bool):
+            if follow == 0 or 3 <= follow <= 30:
+                changes["follow_up"] = float(follow)
         if data.get("engine") in ENGINES:
             changes["engine"] = data["engine"]
         for key in ("wake_model", "stt_model"):
@@ -165,6 +171,7 @@ class _SpeakJob:
     text: str
     voice: str
     generation: int
+    follow_up: bool = False
 
 
 class VoiceEngine:
@@ -182,6 +189,8 @@ class VoiceEngine:
         self._listen_thread: threading.Thread | None = None
         self._running = threading.Event()
         self._deadline = 0.0
+        # La escucha actual es el modo conversación, no una orden con frase.
+        self._conversing = False
         self._mic: Microphone | None = None
         self._wake_stt: SpeechToText | None = None
         self._stt: SpeechToText | None = None
@@ -290,6 +299,7 @@ class VoiceEngine:
         """Atajo de teclado: graba la orden ya, sin frase de activación."""
         self.stop_speaking()
         with self._lock:
+            self._conversing = False
             self._deadline = time.monotonic() + self.settings.listen_timeout
             if not self.start_listening("escuchando"):
                 return
@@ -303,7 +313,9 @@ class VoiceEngine:
                 self._after_command()
         self._announce()
 
-    def speak(self, msg_id: str, text: str, voice: str | None = None) -> None:
+    def speak(
+        self, msg_id: str, text: str, voice: str | None = None, follow_up: bool = False
+    ) -> None:
         if not self.c.store.has_kokoro():
             self.emit(
                 {
@@ -316,7 +328,7 @@ class VoiceEngine:
             return
         with self._speak_cv:
             self._speak_jobs.append(
-                _SpeakJob(msg_id, text, voice or self.settings.voice, self._generation)
+                _SpeakJob(msg_id, text, voice or self.settings.voice, self._generation, follow_up)
             )
             self._speak_cv.notify()
 
@@ -482,7 +494,8 @@ class VoiceEngine:
         self.loading = False
         with self._lock:
             # Cargar los modelos la primera vez tarda; el tiempo para hablar cuenta desde ahora.
-            self._deadline = time.monotonic() + self.settings.listen_timeout
+            wait = self.settings.follow_up if self._conversing else self.settings.listen_timeout
+            self._deadline = time.monotonic() + wait
         self._announce()
 
         segmenter = Segmenter(PASSIVE_SEGMENTS)
@@ -501,7 +514,8 @@ class VoiceEngine:
                         and not segmenter.in_speech
                         and time.monotonic() > self._deadline
                     ):
-                        self.emit({"type": "no_speech"})
+                        conversing = self._conversing
+                        self.emit({"type": "conversation_end" if conversing else "no_speech"})
                         self._after_command()
                         self._announce()
                         continue
@@ -572,7 +586,17 @@ class VoiceEngine:
         assert self._stt is not None
         text = self._transcribe(self._stt, audio, beam=5)
         with self._lock:
+            conversing = self._conversing
             self._after_command()
+        if conversing:
+            # En el modo conversación también vale empezar con «hey Nova».
+            match = self.matcher.find(text)
+            if match is not None:
+                text = match.rest
+            if not _has_words(text) or is_goodbye(text):
+                self.emit({"type": "conversation_end"})
+                self._announce()
+                return
         if _has_words(text):
             self.emit({"type": "transcript", "text": text, "wake": False})
         else:
@@ -580,7 +604,23 @@ class VoiceEngine:
         self._announce()
 
     def _after_command(self) -> None:
+        self._conversing = False
         self.mode = "pasivo" if self.settings.passive else "apagado"
+
+    def _start_follow_up(self) -> None:
+        """Modo conversación: después de responder sigue escuchando un rato,
+        para que contestes sin repetir la frase de activación."""
+        with self._lock:
+            seconds = self.settings.follow_up
+            if seconds <= 0 or self.mode == "escuchando":
+                return
+            self._conversing = True
+            self._deadline = time.monotonic() + seconds
+            if not self.start_listening("escuchando"):
+                self._conversing = False
+                return
+            self.mode = "escuchando"
+        self._announce()
 
     # ---------- habla ----------
 
@@ -648,6 +688,34 @@ class VoiceEngine:
                 done["message"] = error
             self.emit(done)
             self._announce()
+        if job.follow_up and error is None and not interrupted:
+            with self._speak_cv:
+                more = bool(self._speak_jobs)
+            if not more:
+                self._start_follow_up()
+
+
+_GOODBYES = ("gracias", "chao", "adios", "hasta luego", "eso es todo", "es todo", "nada mas")
+_STILL_ASKING = {"si", "dale", "hazlo", "claro", "ok", "porfa", "favor", "agendalo", "hagale"}
+
+
+def _plain(text: str) -> str:
+    table = str.maketrans("áéíóúüñ", "aeiouun")
+    cleaned = "".join(ch if ch.isalnum() else " " for ch in text.lower().translate(table))
+    return " ".join(cleaned.split())
+
+
+def is_goodbye(text: str) -> bool:
+    """`True` si en el modo conversación solo dijiste que ya terminaste
+    («gracias», «eso es todo», «nada más»). «Sí, gracias» sigue siendo una respuesta."""
+    plain = _plain(text)
+    words = plain.split()
+    if not words or len(words) > 5:
+        return False
+    if any(w in _STILL_ASKING for w in words):
+        return False
+    padded = f" {plain} "
+    return plain == "nada" or plain == "no" or any(f" {g} " in padded for g in _GOODBYES)
 
 
 def _has_words(text: str) -> bool:

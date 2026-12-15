@@ -22,6 +22,10 @@ pub const DECLINED: &str = "el usuario no permitió esta acción.";
 pub const BLOCKED: &str = "no ejecuté esta herramienta porque el último mensaje del usuario no \
 pide esa acción. Responde a lo que dijo con texto, sin herramientas. Si crees que la acción le \
 sirve, ofrécela en una frase y espera a que te diga que sí.";
+/// Lo que recibe el modelo cuando dice que hizo algo sin llamar ninguna herramienta.
+pub const NOT_DONE: &str = "Todavía no hiciste nada: no llamaste ninguna herramienta, así que \
+lo que dijiste no pasó. Si el usuario pidió una acción, llama ahora la herramienta que \
+corresponde. Si te falta un dato, pregúntalo sin decir que ya lo hiciste.";
 
 /// Mensajes anteriores que se le pasan al modelo.
 pub const HISTORY_MESSAGES: u32 = 30;
@@ -43,6 +47,11 @@ pub enum ChatEvent {
     },
     /// Empieza una ronda nueva de texto después de herramientas.
     Round,
+    /// Quita de la pantalla el texto de la ronda: dijo que hizo algo sin
+    /// hacerlo y se le pide de nuevo.
+    Retract {
+        text: String,
+    },
     ToolStart {
         id: String,
         name: String,
@@ -101,6 +110,25 @@ pub fn error_kind(err: &NovaError) -> &'static str {
     }
 }
 
+/// El pedido con el que se revisan las acciones: el mensaje nuevo y, si NOVA
+/// terminó su respuesta anterior con una pregunta, el mensaje anterior del usuario.
+fn request_from(history: &[ChatMessage], text: &str) -> String {
+    // El último mensaje del historial es el que acaba de llegar.
+    let earlier = &history[..history.len().saturating_sub(1)];
+    let reply = earlier
+        .iter()
+        .rev()
+        .take_while(|m| m.role != "user")
+        .find(|m| m.role == "assistant" && !m.content.trim().is_empty())
+        .map(|m| m.content.as_str());
+    let previous_user = earlier
+        .iter()
+        .rev()
+        .find(|m| m.role == "user")
+        .map(|m| m.content.as_str());
+    intent::request_text(previous_user, reply, text)
+}
+
 /// Deja el historial empezando en un mensaje del usuario, para no mandar
 /// resultados de herramientas sin la llamada que los pidió.
 fn trim_history(mut history: Vec<ChatMessage>) -> Vec<ChatMessage> {
@@ -148,10 +176,12 @@ impl Turn<'_> {
             .iter()
             .map(|m| m.to_chat())
             .collect();
+        let history = trim_history(history);
+        let request = request_from(&history, text);
         let mut messages = vec![ChatMessage::system(&self.settings.system_prompt)];
-        messages.extend(trim_history(history));
+        messages.extend(history);
 
-        match self.rounds(id, text, messages, emit) {
+        match self.rounds(id, &request, messages, emit) {
             Ok(()) => Ok(id),
             Err(err) => {
                 emit(ChatEvent::Error {
@@ -171,6 +201,10 @@ impl Turn<'_> {
         emit: &mut dyn FnMut(ChatEvent),
     ) -> Result<()> {
         let definitions = self.toolbox.definitions();
+        // Alguna herramienta corrió en este turno.
+        let mut acted = false;
+        // Ya se le pidió una vez que hiciera lo que dijo.
+        let mut nudged = false;
         for round in 0..MAX_ROUNDS {
             if round > 0 {
                 emit(ChatEvent::Round);
@@ -212,6 +246,20 @@ impl Turn<'_> {
             };
 
             let content = reply.content.trim().to_string();
+            if reply.tool_calls.is_empty()
+                && !acted
+                && !nudged
+                && round + 1 < MAX_ROUNDS
+                && intent::claims_action(&content)
+                && intent::wants_action(self.toolbox, user_text)
+            {
+                // Dijo que lo hizo sin hacerlo: no se guarda y se le pide de nuevo.
+                nudged = true;
+                emit(ChatEvent::Retract { text: partial });
+                messages.push(ChatMessage::assistant(&content, Vec::new()));
+                messages.push(ChatMessage::system(NOT_DONE));
+                continue;
+            }
             let assistant = ChatMessage::assistant(&content, reply.tool_calls.clone());
             let message_id = self.db.add_message(id, &assistant)?;
             messages.push(assistant);
@@ -228,6 +276,7 @@ impl Turn<'_> {
                 let call_id = format!("{message_id}-{index}");
                 let name = call.function.name.as_str();
                 let outcome = if intent::asks_for(self.toolbox, name, user_text) {
+                    acted = true;
                     let outcome = self.run_tool(&call_id, name, &call.function.arguments, emit);
                     emit(ChatEvent::ToolResult {
                         id: call_id,
@@ -547,6 +596,51 @@ mod tests {
         let log = h.db.recent_actions(5).unwrap();
         assert_eq!(log[0].action, "abrir_app");
         assert_eq!(log[0].status, "ok");
+    }
+
+    #[test]
+    fn claimed_action_without_tool_is_asked_again() {
+        let h = Harness::new();
+        let backend = Script::new(vec![
+            Ok(text("Listo, abrí la calculadora.")),
+            Ok(call("abrir_app", serde_json::json!({"app": "calculadora"}))),
+            Ok(text("Ahora sí abrí la calculadora.")),
+        ]);
+        let (id, events) = h.run(&backend, true, None, "abre la calculadora");
+        let id = id.unwrap();
+        assert!(events.iter().any(|e| matches!(
+            e,
+            ChatEvent::Retract { text } if text == "Listo, abrí la calculadora."
+        )));
+        assert_eq!(h.host.opened.lock().unwrap().len(), 1);
+        let sent = backend.seen.lock().unwrap();
+        let nudge = sent[1].messages.last().unwrap();
+        assert_eq!(nudge.role, "system");
+        assert_eq!(nudge.content, NOT_DONE);
+        // La respuesta falsa no queda guardada.
+        let saved: Vec<_> =
+            h.db.conversation_messages(id, None)
+                .unwrap()
+                .into_iter()
+                .map(|m| m.content)
+                .collect();
+        assert!(!saved.iter().any(|c| c == "Listo, abrí la calculadora."));
+    }
+
+    #[test]
+    fn answer_after_a_question_can_finish_the_action() {
+        let h = Harness::new();
+        let first = Script::new(vec![Ok(text("¿Qué aplicación quieres que abra?"))]);
+        let (id, _) = h.run(&first, true, None, "ábreme una aplicación");
+        let id = id.unwrap();
+        let second = Script::new(vec![
+            Ok(call("abrir_app", serde_json::json!({"app": "calculadora"}))),
+            Ok(text("Listo.")),
+        ]);
+        let (_, events) = h.run(&second, true, Some(id), "la calculadora");
+        assert!(events
+            .iter()
+            .any(|e| matches!(e, ChatEvent::ToolResult { ok: true, .. })));
     }
 
     #[test]

@@ -45,9 +45,14 @@ const SCHEDULE: &[&str] = &[
     "temporiz",
     "timer",
     "cronometr",
-    "minutos",
+    "minut",
+    "segund",
     "hora",
     "horas",
+    "acuerd",
+    "acord",
+    "manana",
+    "noche",
 ];
 const CHANGE: &[&str] = &[
     "mejor",
@@ -68,6 +73,10 @@ const CHANGE: &[&str] = &[
     "temprano",
     "otra",
     "otro",
+    "nombre",
+    "llam",
+    "renombr",
+    "titul",
 ];
 const DELETE: &[&str] = &["borr", "elimin", "quit", "cancel", "anul", "sac", "olvid"];
 const REMEMBER: &[&str] = &[
@@ -157,6 +166,133 @@ fn matches(word: &str, stem: &str) -> bool {
     }
 }
 
+/// Herramientas que hacen algo: las que revisa este módulo.
+const ACTION_TOOLS: &[&str] = &[
+    "abrir_app",
+    "abrir_archivo",
+    "abrir_web",
+    "buscar_web",
+    "cerrar_app",
+    "volumen",
+    "agenda_crear",
+    "recordatorio_crear",
+    "tarea_crear",
+    "temporizador",
+    "agenda_cambiar",
+    "recordatorio_posponer",
+    "agenda_borrar",
+    "recordatorio_borrar",
+    "tarea_completar",
+    "multimedia",
+    "nota_crear",
+    "memoria_guardar",
+    "rutina_ejecutar",
+];
+
+/// El texto con el que se revisa el pedido. Si NOVA terminó su respuesta
+/// anterior con una pregunta, la respuesta del usuario sigue ese pedido
+/// («¿cómo se llama?» → «gimnasio»), así que también cuenta el mensaje
+/// anterior del usuario.
+pub fn request_text(
+    previous_user: Option<&str>,
+    previous_reply: Option<&str>,
+    text: &str,
+) -> String {
+    let asked = previous_reply.is_some_and(|r| {
+        let tail: String = r.trim_end().chars().rev().take(160).collect();
+        tail.contains('?')
+    });
+    match previous_user {
+        Some(prev) if asked => format!("{prev}\n{text}"),
+        _ => text.to_string(),
+    }
+}
+
+/// `true` si el mensaje pide alguna acción (agendar, abrir, recordar…).
+pub fn wants_action(toolbox: &Toolbox, text: &str) -> bool {
+    ACTION_TOOLS.iter().any(|tool| {
+        toolbox.get(tool).is_some()
+            && triggers(tool).is_some_and(|groups| {
+                words(text)
+                    .iter()
+                    .any(|w| groups.iter().flat_map(|g| g.iter()).any(|s| matches(w, s)))
+            })
+    })
+}
+
+/// Verbos con los que una respuesta dice que ya hizo algo.
+const DONE_PARTICIPLES: &[&str] = &[
+    "creado",
+    "agendado",
+    "cambiado",
+    "movido",
+    "programado",
+    "guardado",
+    "anotado",
+    "apuntado",
+    "borrado",
+    "eliminado",
+    "puesto",
+    "configurado",
+    "actualizado",
+    "reprogramado",
+    "renombrado",
+    "cancelado",
+    "pospuesto",
+    "anadido",
+    "agregado",
+    "abierto",
+    "cerrado",
+    "subido",
+    "bajado",
+];
+const DONE_AUX: &[&str] = &[
+    "he", "ha", "hemos", "queda", "quedo", "quedó", "esta", "está", "ya",
+];
+const DONE_PRETERITE: &[&str] = &[
+    "agendé",
+    "creé",
+    "cambié",
+    "moví",
+    "programé",
+    "guardé",
+    "anoté",
+    "apunté",
+    "borré",
+    "eliminé",
+    "añadí",
+    "agregué",
+    "pospuse",
+    "reprogramé",
+    "configuré",
+    "renombré",
+    "cancelé",
+    "abrí",
+    "cerré",
+    "subí",
+    "bajé",
+    "puse",
+];
+
+/// `true` si la respuesta dice que NOVA ya hizo una acción («He creado el
+/// evento», «Agendé…»). Sirve para notar cuando el modelo lo dice sin haber
+/// llamado ninguna herramienta.
+pub fn claims_action(reply: &str) -> bool {
+    let lower = reply.to_lowercase();
+    let raw: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric() && !"áéíóúüñ".contains(c))
+        .filter(|w| !w.is_empty())
+        .collect();
+    if raw.iter().any(|w| DONE_PRETERITE.contains(w)) {
+        return true;
+    }
+    raw.iter().enumerate().any(|(i, w)| {
+        DONE_PARTICIPLES.contains(&words(w).concat().as_str())
+            && (i >= 1 && DONE_AUX.contains(&raw[i - 1])
+                || i >= 2 && DONE_AUX.contains(&raw[i - 2]))
+    })
+}
+
 /// `true` si el último mensaje del usuario permite correr `tool`.
 pub fn asks_for(toolbox: &Toolbox, tool: &str, user_text: &str) -> bool {
     match toolbox.get(tool) {
@@ -198,6 +334,10 @@ mod tests {
         assert!(ok("agenda_crear", "agenda gimnasio mañana a las 6"));
         assert!(ok("agenda_cambiar", "mejor a las siete"));
         assert!(ok("recordatorio_crear", "recuérdame tomar agua a las 4"));
+        assert!(ok(
+            "recordatorio_crear",
+            "Acuérdame en un minuto que tengo que ir a tomar agua."
+        ));
         assert!(ok("recordatorio_posponer", "en 10 minutos otra vez"));
         assert!(ok("temporizador", "pon un temporizador de 25 minutos"));
         assert!(ok("agenda_borrar", "borra la cita del médico"));
@@ -250,5 +390,45 @@ mod tests {
         assert!(ok("agenda_consultar", "hola"));
         assert!(ok("organizar_vista_previa", "hola"));
         assert!(ok("no_existe", "hola"));
+    }
+
+    #[test]
+    fn answer_to_a_question_keeps_the_request() {
+        let text = request_text(
+            Some("Y mejor agéndame mi cita del gimnasio para las 7 pm."),
+            Some("¿Cómo se llama ese evento en tu agenda?"),
+            "Pues dejemos ese nombre como gimnasio y ya.",
+        );
+        assert!(ok("agenda_cambiar", &text));
+        // Sin pregunta de NOVA, el mensaje se revisa solo.
+        let alone = request_text(
+            Some("abre la calculadora"),
+            Some("Listo, la abrí."),
+            "qué hora es",
+        );
+        assert!(!ok("abrir_app", &alone));
+    }
+
+    #[test]
+    fn notices_claimed_actions() {
+        assert!(claims_action(
+            "He creado el evento \"gimnasio\" para mañana a las 6 pm. ¿Cuánto dura?"
+        ));
+        assert!(claims_action(
+            "Perfecto, ya he cambiado tu cita al gimnasio."
+        ));
+        assert!(claims_action("Listo, agendé la reunión."));
+        assert!(claims_action("Quedó agendado para el viernes."));
+        assert!(!claims_action("¿Quieres que lo cambie a las 7?"));
+        assert!(!claims_action("Son las 3:20 de la tarde."));
+        assert!(!claims_action("Mañana tienes la reunión que creaste ayer."));
+    }
+
+    #[test]
+    fn spots_messages_that_want_an_action() {
+        let tb = Toolbox::default();
+        assert!(wants_action(&tb, "agenda gimnasio mañana a las 6 pm"));
+        assert!(wants_action(&tb, "abre spotify"));
+        assert!(!wants_action(&tb, "cuéntame un chiste"));
     }
 }

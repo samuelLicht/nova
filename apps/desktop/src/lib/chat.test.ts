@@ -47,6 +47,17 @@ describe("applyEvent", () => {
     expect(out[1]?.text).toBe("Listo.");
   });
 
+  it("quita el texto cuando NOVA dijo que hizo algo sin hacerlo", () => {
+    const out = run([
+      { type: "delta", text: "Listo, agendé el gimnasio." },
+      { type: "retract", text: "Listo, agendé el gimnasio." },
+      { type: "round" },
+      { type: "delta", text: "Agendado de verdad." },
+      { type: "done", content: "Agendado de verdad.", stopped: false },
+    ]);
+    expect(out[1]?.text).toBe("Agendado de verdad.");
+  });
+
   it("deja la herramienta peligrosa esperando hasta que respondas", () => {
     let out = run([
       {

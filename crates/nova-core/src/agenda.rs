@@ -540,6 +540,16 @@ impl<'a> Agenda<'a> {
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
+    /// Todos los eventos guardados (hasta 500), del más próximo al más lejano.
+    pub fn all_events(&self) -> Result<Vec<Event>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {EVENT_COLUMNS} FROM events ORDER BY start_at LIMIT 500"
+        ))?;
+        let rows = stmt.query_map([], |r| event_from_row(r, self.offset))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
     pub fn upcoming_events(
         &self,
         now: DateTime<FixedOffset>,

@@ -15,6 +15,8 @@ export interface Config {
     activation_sound: boolean;
     tts_speed: number;
     speak_replies: boolean;
+    /** Segundos que sigue escuchando después de responder; 0 lo apaga. */
+    conversation_secs: number;
     hotkey: string;
     floating_core: boolean;
     wake_model: string;
@@ -234,6 +236,7 @@ export type ChatEvent =
   | { type: "start"; conversation_id: number; title: string }
   | { type: "delta"; text: string }
   | { type: "round" }
+  | { type: "retract"; text: string }
   | {
       type: "tool_start";
       id: string;
@@ -284,6 +287,7 @@ export type VoiceEvent =
   | { type: "wake" }
   | { type: "transcript"; text: string; wake: boolean }
   | { type: "no_speech" }
+  | { type: "conversation_end" }
   | { type: "speak_start"; id: string }
   | { type: "speak_done"; id: string; ok: boolean; interrupted: boolean }
   | { type: "download"; file: string; done: number; total: number }

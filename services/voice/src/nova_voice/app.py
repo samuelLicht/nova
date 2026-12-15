@@ -147,7 +147,11 @@ def _dispatch(voice: VoiceEngine, kind: str, message: dict[str, Any]) -> dict[st
         voice.cancel()
         return ok
     if kind == "speak":
-        voice.speak(_text(message, "speak_id", 64), _text(message, "text", 20_000))
+        voice.speak(
+            _text(message, "speak_id", 64),
+            _text(message, "text", 20_000),
+            follow_up=message.get("follow_up") is True,
+        )
         return ok
     if kind == "stop_speaking":
         voice.stop_speaking()

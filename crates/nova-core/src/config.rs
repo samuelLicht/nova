@@ -80,6 +80,9 @@ pub struct VoiceConfig {
     pub activation_sound: bool,
     /// Leer en voz alta las respuestas a lo que se dijo por voz.
     pub speak_replies: bool,
+    /// Modo conversación: segundos que sigue escuchando después de responder,
+    /// sin repetir la frase de activación. 0 lo apaga.
+    pub conversation_secs: u32,
     /// Atajo global para hablar sin frase de activación.
     pub hotkey: String,
     /// Núcleo pequeño sobre las demás ventanas mientras NOVA escucha o habla.
@@ -106,6 +109,7 @@ impl Default for VoiceConfig {
             output_device: None,
             activation_sound: true,
             speak_replies: true,
+            conversation_secs: 8,
             hotkey: "Ctrl+Shift+Space".into(),
             floating_core: true,
             wake_model: "base".into(),
@@ -329,6 +333,12 @@ impl Config {
                 self.voice.tts_engine
             )));
         }
+        let secs = self.voice.conversation_secs;
+        if secs != 0 && !(3..=30).contains(&secs) {
+            return Err(NovaError::Config(
+                "el modo conversación espera entre 3 y 30 segundos".into(),
+            ));
+        }
         if !(0.6..=1.6).contains(&self.voice.tts_speed) {
             return Err(NovaError::Config(
                 "la velocidad de la voz debe estar entre 0,6 y 1,6".into(),
@@ -528,10 +538,11 @@ mod tests {
         config.voice.wake_phrases = vec!["  ".into()];
         assert!(config.validate().is_err());
 
-        let bad_voice: [fn(&mut VoiceConfig); 6] = [
+        let bad_voice: [fn(&mut VoiceConfig); 7] = [
             |v| v.tts_voice = "af_heart".into(),
             |v| v.tts_engine = "piper".into(),
             |v| v.tts_speed = 3.0,
+            |v| v.conversation_secs = 90,
             |v| v.stt_model = "large-v9".into(),
             |v| v.wake_model = String::new(),
             |v| v.hotkey = " ".into(),

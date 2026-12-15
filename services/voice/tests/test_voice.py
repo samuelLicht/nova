@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 from fakes import FakeComponents, Recorder, silence, utterance
 
-from nova_voice.voice import Settings, VoiceEngine
+from nova_voice.voice import Settings, VoiceEngine, is_goodbye
 
 
 def engine(comps: FakeComponents) -> tuple[VoiceEngine, Recorder]:
@@ -220,3 +220,63 @@ def test_the_engine_keeps_answering_while_the_natural_voice_loads(
         time.sleep(0.01)
     assert events.of("natural")[-1]["state"] == "lista"
     voice.shutdown()
+
+
+def test_conversation_mode_keeps_listening_after_a_reply(tmp_path: Path) -> None:
+    comps = FakeComponents(
+        tmp_path,
+        frames=silence(0.3) + utterance(0.5, 1.0) + silence(1.5),
+        stt={0.5: "Sí, a las siete."},
+    )
+    voice, events = engine(comps)
+    voice.configure({"passive": False, "chime": False, "follow_up": 5})
+    voice.speak("r1", "¿A qué hora lo agendo?", follow_up=True)
+    transcript = events.wait_for("transcript")[0]
+    assert transcript == {"type": "transcript", "text": "Sí, a las siete.", "wake": False}
+    assert comps.wake.calls == []
+    voice.shutdown()
+
+
+def test_conversation_mode_ends_with_a_goodbye(tmp_path: Path) -> None:
+    comps = FakeComponents(
+        tmp_path,
+        frames=silence(0.3) + utterance(0.5, 1.0) + silence(1.5),
+        stt={0.5: "No, eso es todo, gracias."},
+    )
+    voice, events = engine(comps)
+    voice.configure({"passive": False, "chime": False, "follow_up": 5})
+    voice.speak("r1", "¿Algo más?", follow_up=True)
+    events.wait_for("conversation_end")
+    assert not events.of("transcript")
+    voice.shutdown()
+
+
+def test_conversation_mode_gives_up_quietly(tmp_path: Path) -> None:
+    comps = FakeComponents(tmp_path)
+    voice, events = engine(comps)
+    voice.configure({"passive": False, "chime": False, "follow_up": 3})
+    voice.settings.follow_up = 0.2
+    voice.speak("r1", "Listo.", follow_up=True)
+    events.wait_for("conversation_end")
+    assert not events.of("no_speech")
+    voice.shutdown()
+
+
+def test_alerts_do_not_open_the_conversation(tmp_path: Path) -> None:
+    comps = FakeComponents(tmp_path)
+    voice, events = engine(comps)
+    voice.configure({"passive": False, "chime": False, "follow_up": 5})
+    voice.speak("r1", "Tienes una reunión en 10 minutos.")
+    events.wait_for("speak_done")
+    time.sleep(0.2)
+    assert voice.mode == "apagado"
+    assert not comps.mic.started
+
+
+def test_goodbyes() -> None:
+    assert is_goodbye("Gracias.")
+    assert is_goodbye("No, eso es todo.")
+    assert is_goodbye("Nada más, chao")
+    assert not is_goodbye("Sí, gracias.")
+    assert not is_goodbye("Ponlo a las siete, gracias por recordarme lo del gimnasio")
+    assert not is_goodbye("Mejor a las ocho.")

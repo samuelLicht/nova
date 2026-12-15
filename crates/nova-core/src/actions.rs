@@ -339,19 +339,79 @@ fn agenda_crear(args: &Map<String, Value>, ctx: &ToolContext) -> Result<ToolOutc
     ))
 }
 
-fn resolve_event(agenda: &Agenda, reference: Option<&str>) -> Result<i64> {
-    let Some(reference) = reference else {
-        return agenda
-            .last_event_id()?
-            .ok_or_else(|| NovaError::Tool("no sé cuál evento; dime su nombre".into()));
+/// Palabras que no ayudan a reconocer un evento («la cita del gimnasio»).
+const EVENT_FILLER: &[&str] = &[
+    "el", "la", "los", "las", "un", "una", "mi", "mis", "tu", "su", "de", "del", "al", "a", "en",
+    "para", "con", "por", "que", "cita", "evento", "eventos", "agenda", "ese", "esa", "este",
+    "esta", "lo", "le", "y", "o", "hoy", "manana", "pm", "am",
+];
+
+/// Eventos cuyo nombre comparte alguna palabra importante con `reference`,
+/// sin importar tildes ni palabras de relleno.
+fn events_by_words(agenda: &Agenda, reference: &str) -> Result<Vec<agenda::Event>> {
+    let wanted: Vec<String> = fold(reference)
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.chars().count() >= 3 && !EVENT_FILLER.contains(w))
+        .map(str::to_string)
+        .collect();
+    if wanted.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(agenda
+        .all_events()?
+        .into_iter()
+        .filter(|e| {
+            let title = fold(&e.title);
+            title
+                .split(|c: char| !c.is_alphanumeric())
+                .any(|w| !w.is_empty() && wanted.iter().any(|x| w == x))
+        })
+        .collect())
+}
+
+/// Los próximos eventos, para que el modelo pueda preguntar o crear el que falta.
+fn upcoming_hint(agenda: &Agenda, now: DateTime<FixedOffset>) -> String {
+    let list: Vec<String> = agenda
+        .upcoming_events(now, 14)
+        .unwrap_or_default()
+        .iter()
+        .take(5)
+        .map(|o| format!("{} «{}» {}", o.event_id, o.title, when_text(o.start, now)))
+        .collect();
+    if list.is_empty() {
+        " La agenda no tiene eventos próximos; si quiere uno nuevo, créalo con agenda_crear.".into()
+    } else {
+        format!(
+            " Próximos eventos: {}. Si ninguno es el que quiere, créalo con agenda_crear.",
+            list.join("; ")
+        )
+    }
+}
+
+fn resolve_event(
+    agenda: &Agenda,
+    reference: Option<&str>,
+    now: DateTime<FixedOffset>,
+) -> Result<i64> {
+    let Some(reference) = reference.map(str::trim).filter(|r| !r.is_empty()) else {
+        return agenda.last_event_id()?.ok_or_else(|| {
+            NovaError::Tool(format!(
+                "no sé cuál evento; dime su nombre.{}",
+                upcoming_hint(agenda, now)
+            ))
+        });
     };
-    if let Ok(id) = reference.trim().trim_start_matches('#').parse::<i64>() {
+    if let Ok(id) = reference.trim_start_matches('#').parse::<i64>() {
         return Ok(id);
     }
-    let found = agenda.find_events(reference)?;
+    let mut found = agenda.find_events(reference)?;
+    if found.is_empty() {
+        found = events_by_words(agenda, reference)?;
+    }
     match found.as_slice() {
         [] => Err(NovaError::Tool(format!(
-            "no hay ningún evento con «{reference}»"
+            "no hay ningún evento con «{reference}».{}",
+            upcoming_hint(agenda, now)
         ))),
         [one] => Ok(one.id),
         many => {
@@ -371,7 +431,7 @@ fn resolve_event(agenda: &Agenda, reference: Option<&str>) -> Result<i64> {
 fn agenda_cambiar(args: &Map<String, Value>, ctx: &ToolContext) -> Result<ToolOutcome> {
     let text = |key: &str| args.get(key).and_then(Value::as_str);
     let (agenda, now) = agenda(ctx)?;
-    let id = resolve_event(&agenda, text("evento"))?;
+    let id = resolve_event(&agenda, text("evento"), now)?;
     let old = agenda
         .event(id)?
         .ok_or_else(|| NovaError::Tool(format!("no existe el evento {id}")))?;
@@ -526,7 +586,7 @@ fn agenda_consultar(
 
 fn agenda_borrar(reference: Option<&str>, ctx: &ToolContext) -> Result<ToolOutcome> {
     let (agenda, now) = agenda(ctx)?;
-    let id = resolve_event(&agenda, reference)?;
+    let id = resolve_event(&agenda, reference, now)?;
     let event = agenda.delete_event(id)?;
     Ok(ToolOutcome::ok(
         format!("Borré «{}»", event.title),
@@ -1291,6 +1351,30 @@ mod tests {
         );
         assert!(!out.ok);
         assert!(out.summary.contains("falta la hora"));
+    }
+
+    #[test]
+    fn finds_events_by_their_words_or_lists_the_upcoming_ones() {
+        let env = env();
+        run(
+            &env,
+            "agenda_crear",
+            json!({"titulo": "Gimnasio", "cuando": "el miércoles a las 6 pm"}),
+        );
+        let out = run(
+            &env,
+            "agenda_cambiar",
+            json!({"evento": "mi cita del gimnásio", "cuando": "el miércoles a las 7 pm"}),
+        );
+        assert!(out.ok, "{}", out.content);
+        let out = run(
+            &env,
+            "agenda_cambiar",
+            json!({"evento": "dentista", "cuando": "el miércoles a las 8 pm"}),
+        );
+        assert!(!out.ok);
+        assert!(out.content.contains("«Gimnasio»"), "{}", out.content);
+        assert!(out.content.contains("agenda_crear"), "{}", out.content);
     }
 
     #[test]

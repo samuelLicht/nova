@@ -79,6 +79,9 @@ proyecto usa [versionado semántico](https://semver.org/lang/es/).
   segundos; mientras juegas suelta el modelo de IA de la GPU, pasa a la voz ligera,
   deja quieto el núcleo y solo notifica lo de prioridad alta. Se puede poner a mano.
 - El instalador trae una copia del motor de voz para usar NOVA sin el código.
+- Modo conversación: después de responder por voz, NOVA sigue escuchando unos
+  segundos (8 por defecto) para que contestes sin repetir «hey Nova». «Gracias» o
+  «eso es todo» lo terminan. Se cambia en Configuración → Voz.
 
 ### Cambiado
 
@@ -99,6 +102,13 @@ proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
 ### Corregido
 
+- NOVA a veces decía «He creado el evento» sin llamar la herramienta. Ahora, si
+  dice que hizo algo sin hacerlo, ese texto se quita y se le pide que lo haga de
+  verdad.
+- «Acuérdame en un minuto…» y las respuestas a una pregunta de NOVA («¿cómo se
+  llama?» → «gimnasio») ya no se cancelan como acciones que nadie pidió.
+- Cambiar un evento lo encuentra aunque digas «mi cita del gimnasio», sin
+  importar tildes; si no existe, NOVA ve la lista de próximos eventos y lo crea.
 - El motor de voz dejaba de responder mientras cargaba la voz natural: ahora
   Chatterbox carga en un proceso aparte y, mientras tanto, NOVA habla con Kokoro.
   Configuración → Voz muestra si la voz natural está cargando o lista.
