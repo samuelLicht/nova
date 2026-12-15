@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Check, FolderPlus, Plus, X } from "lucide-react";
 import { Panel } from "../components/Panel";
 import { Toggle } from "../components/Toggle";
+import { UpdatePanel } from "../components/UpdatePanel";
 import { VoiceSettings } from "../components/VoiceSettings";
 import { ACCENT_PRESETS, parseHex } from "../lib/color";
 import { parseCallApps } from "../lib/listening";
@@ -341,6 +342,8 @@ export function Settings() {
           onChange={(v) => update((c) => (c.startup.start_minimized = v))}
         />
       </Panel>
+
+      <UpdatePanel />
 
       <div className="fixed right-8 bottom-6 flex items-center gap-3">
         {state.kind === "error" && (

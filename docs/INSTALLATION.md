@@ -87,6 +87,16 @@ una vez.
 También se puede generar en GitHub: Actions → CI → Run workflow con «bundle»
 marcado, y descargar el instalador de los artefactos.
 
+### Actualizar
+
+En Configuración → Actualizaciones, **Buscar actualización** revisa tu repo en
+GitHub. Si hay cambios, **Actualizar** hace `git pull` en tu carpeta, instala lo
+que haya cambiado (interfaz o motor de voz), compila con `pnpm build` y abre el
+instalador nuevo; NOVA se cierra para que la reemplace. Usa tu git, así que
+funciona igual que `git pull` en la terminal. Si tu carpeta tiene cambios sin
+guardar en git, no actualiza encima. El detalle queda en `actualizacion.log`,
+en la carpeta de datos de NOVA.
+
 ## Ollama y el modelo (para el chat)
 
 NOVA piensa con [Ollama](https://ollama.com), que es gratis y corre el modelo en

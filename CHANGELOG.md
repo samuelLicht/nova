@@ -7,6 +7,10 @@ proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
 ### Añadido
 
+- Configuración → Actualizaciones: «Buscar actualización» revisa tu repo en
+  GitHub y «Actualizar» baja los cambios a tu carpeta, compila la versión nueva
+  y abre el instalador. Todo queda privado, en tu PC.
+
 - Estructura del proyecto: workspace de Cargo, workspace de pnpm y servicio Python.
 - `nova-core`: configuración TOML con validación y guardado atómico, base SQLite
   con migraciones e historial de acciones, diagnóstico de hardware con

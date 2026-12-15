@@ -20,6 +20,8 @@ import type {
   GamingStatus,
   ListeningStatus,
   SpotifyStatus,
+  UpdateCheck,
+  UpdateProgress,
   Intervention,
   Memory,
   MemoryView,
@@ -136,6 +138,11 @@ export const api = {
   spotifyCancel: () => invoke<void>("spotify_cancel"),
   spotifyDisconnect: () => invoke<void>("spotify_disconnect"),
   onSpotifyStatus: (handler: () => void): Promise<UnlistenFn> => listen("spotify-status", () => handler()),
+  updateCheck: () => invoke<UpdateCheck>("update_check"),
+  updateStart: () => invoke<void>("update_start"),
+  updateStatus: () => invoke<UpdateProgress>("update_status"),
+  onUpdateProgress: (handler: (p: UpdateProgress) => void): Promise<UnlistenFn> =>
+    listen<UpdateProgress>("update-progress", (e) => handler(e.payload)),
   googleStatus: () => invoke<GoogleStatus>("google_status"),
   googleConnect: (clientId: string, clientSecret: string) =>
     invoke<void>("google_connect", { clientId, clientSecret }),

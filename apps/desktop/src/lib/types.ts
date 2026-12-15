@@ -410,3 +410,20 @@ export interface EventInput {
   remindMin: number | null;
   priority: Priority;
 }
+
+/** Resultado de buscar una actualización en la carpeta del proyecto. */
+export interface UpdateCheck {
+  behind: number;
+  summary: string;
+  dirty: boolean;
+  dev: boolean;
+}
+
+/** Cómo va la actualización. */
+export interface UpdateProgress {
+  running: boolean;
+  step: string;
+  line: string;
+  done: boolean;
+  error: string | null;
+}

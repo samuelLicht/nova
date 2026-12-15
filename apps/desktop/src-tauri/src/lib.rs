@@ -8,6 +8,7 @@ mod music;
 mod smart;
 mod state;
 mod tray;
+mod update;
 mod voice;
 
 use nova_core::config::Config;
@@ -136,6 +137,9 @@ pub fn run() {
             music::spotify_connect,
             music::spotify_cancel,
             music::spotify_disconnect,
+            update::update_check,
+            update::update_start,
+            update::update_status,
             smart::memory_list,
             smart::memory_status,
             smart::memory_save,
