@@ -45,6 +45,8 @@ windows = { version = "0.62", features = [
     "Win32_System_Memory",
     "Win32_System_Ole",
     "Win32_Devices_Display",
+    "Foundation",
+    "Devices_Geolocation",
 ] }
 
 [dev-dependencies]

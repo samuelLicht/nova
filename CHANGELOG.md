@@ -26,8 +26,10 @@ proyecto usa [versionado semántico](https://semver.org/lang/es/).
   diciendo «dicta …», NOVA escribe lo que dices en la ventana donde estabas.
 - Resumen hablado de la mañana: la primera vez que usas el PC después de las 6
   (hasta el mediodía) NOVA te dice la fecha, lo que tienes en la agenda,
-  recordatorios, tareas que vencen y el clima de tu ciudad. Se ajusta o se
-  prueba en Automatizaciones. El clima viene de Open-Meteo, gratis y sin cuenta.
+  recordatorios, tareas que vencen y el clima de donde estás, según la
+  ubicación de Windows (sin ubicación, va sin clima). Se ajusta o se prueba en
+  Automatizaciones. El clima viene de Open-Meteo y el nombre del lugar de
+  OpenStreetMap, gratis y sin cuenta.
 - Detector de activación propio: un modelo pequeño de Vosk corre en tu PC y
   revisa primero si sonó la frase; solo entonces se despierta Whisper. Se apaga
   en Configuración → Voz.

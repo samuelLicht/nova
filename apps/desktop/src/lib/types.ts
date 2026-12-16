@@ -94,7 +94,7 @@ export interface ProactiveConfig {
   /** Desde qué hora (HH:MM) vale el resumen; hasta el mediodía. */
   summary_from: string;
   /** Ciudad para el clima; vacío: sin clima. */
-  weather_city: string;
+  weather_here: boolean;
 }
 
 export interface Memory {

@@ -64,8 +64,13 @@ NOVA tiene acceso a tu equipo, así que la seguridad se diseña desde la base.
 
 ## Resumen de la mañana y clima
 
-- El clima se pide a Open-Meteo (gratis, sin cuenta ni clave). Solo se envía el
-  nombre de la ciudad y luego sus coordenadas; nada de tu agenda ni de tus tareas.
+- El clima se pide a Open-Meteo (gratis, sin cuenta ni clave). Sin ciudad
+  nombrada, NOVA usa la ubicación de Windows, redondeada a unos 1 km, y pide el
+  nombre del lugar a Nominatim (OpenStreetMap). Solo salen esas coordenadas o el
+  nombre de la ciudad que digas; nada de tu agenda ni de tus tareas.
+- La ubicación solo se lee para el clima y se guarda en memoria 20 minutos, nunca
+  en disco. Si la ubicación de Windows está apagada, NOVA no habla del clima.
+  Se apaga en Automatizaciones → «Clima de donde estás».
 - El resumen se arma en tu PC y no se dice en voz alta en modo juego, en modo
   concentración ni en horas de silencio.
 

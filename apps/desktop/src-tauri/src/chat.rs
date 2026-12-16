@@ -241,7 +241,7 @@ fn run_turn(
     let embedder_ref = embedder.as_ref().map(|e| e as &dyn Embedder);
     let music = crate::music::player(app);
     let captures_dir = captures_dir(app);
-    let weather = nova_core::briefing::OpenMeteo::new(&config.proactive.weather_city);
+    let weather = nova_core::briefing::OpenMeteo::new(config.proactive.weather_here);
     let assist = OllamaAssist::new(
         &config.ai.ollama_url,
         &model,

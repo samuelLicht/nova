@@ -1,8 +1,10 @@
 //! El resumen de la mañana y el clima.
 //!
 //! El clima viene de Open-Meteo: gratis, sin cuenta ni clave, para uso no
-//! comercial (datos con licencia CC BY 4.0). Solo se manda el nombre de la
-//! ciudad y sus coordenadas; nada del usuario.
+//! comercial (datos con licencia CC BY 4.0). Sin ciudad nombrada se usa la
+//! ubicación de Windows, redondeada a unos 1 km, y el nombre del lugar sale de
+//! Nominatim (OpenStreetMap, gratis). Si Windows no da la ubicación, no hay
+//! clima. Nada más del usuario sale del equipo.
 
 use chrono::{DateTime, Datelike, FixedOffset, Timelike};
 use serde_json::{Map, Value};
@@ -14,6 +16,9 @@ use crate::tools::{Param, ParamKind, Risk, ToolContext, ToolOutcome, ToolSpec, D
 
 const GEOCODING_URL: &str = "https://geocoding-api.open-meteo.com/v1/search";
 const FORECAST_URL: &str = "https://api.open-meteo.com/v1/forecast";
+const REVERSE_URL: &str = "https://nominatim.openstreetmap.org/reverse";
+/// Nominatim pide que cada app se identifique; no lleva nada del usuario.
+const USER_AGENT: &str = "NOVA-asistente-de-escritorio/0.1";
 
 /// El clima de hoy en un lugar.
 #[derive(Debug, Clone, PartialEq)]
@@ -32,9 +37,12 @@ impl Weather {
     /// «En Tunja hay 13 °C y está nublado. Hoy va de 7 a 18 °C, con 40 % de
     /// probabilidad de lluvia.»
     pub fn sentence(&self) -> String {
+        let place = match self.place.trim() {
+            "" => "Donde estás hay".to_string(),
+            name => format!("En {name} hay"),
+        };
         let mut text = format!(
-            "En {} hay {} °C y {}. Hoy va de {} a {} °C",
-            self.place,
+            "{place} {} °C y {}. Hoy va de {} a {} °C",
             self.now_c.round(),
             self.sky,
             self.min_c.round(),
@@ -54,26 +62,64 @@ impl Weather {
 
 /// De dónde sale el clima. La app usa [`OpenMeteo`]; las pruebas, uno falso.
 pub trait WeatherSource: Send + Sync {
-    /// La ciudad del usuario, para cuando no se nombra otra.
-    fn home(&self) -> &str;
     fn today(&self, city: &str) -> Result<Weather>;
+    /// El clima donde está el usuario, según la ubicación de Windows. Falla si
+    /// no hay ubicación: entonces no se habla del clima.
+    fn here(&self) -> Result<Weather>;
 }
 
 pub struct OpenMeteo {
-    home: String,
+    use_location: bool,
     agent: ureq::Agent,
 }
 
 impl OpenMeteo {
-    pub fn new(home: &str) -> Self {
+    /// `use_location`: si se puede pedir la ubicación a Windows.
+    pub fn new(use_location: bool) -> Self {
         Self {
-            home: home.trim().to_string(),
+            use_location,
             agent: crate::google::agent(),
         }
     }
 
+    fn forecast(&self, place: &str, lat: f64, lon: f64) -> Result<Weather> {
+        let forecast = self.get(
+            FORECAST_URL,
+            &[
+                ("latitude", lat.to_string()),
+                ("longitude", lon.to_string()),
+                ("current", "temperature_2m,weather_code".into()),
+                (
+                    "daily",
+                    "temperature_2m_max,temperature_2m_min,precipitation_probability_max".into(),
+                ),
+                ("timezone", "auto".into()),
+                ("forecast_days", "1".into()),
+            ],
+        )?;
+        parse_forecast(place, &forecast)
+            .ok_or_else(|| NovaError::Tool("el servicio del clima no trajo el pronóstico".into()))
+    }
+
+    /// El nombre del lugar; vacío si Nominatim no responde.
+    fn place_name(&self, lat: f64, lon: f64) -> String {
+        self.get(
+            REVERSE_URL,
+            &[
+                ("format", "jsonv2".into()),
+                ("lat", lat.to_string()),
+                ("lon", lon.to_string()),
+                ("zoom", "10".into()),
+                ("accept-language", "es".into()),
+            ],
+        )
+        .ok()
+        .and_then(|body| parse_reverse(&body))
+        .unwrap_or_default()
+    }
+
     fn get(&self, url: &str, query: &[(&str, String)]) -> Result<Value> {
-        let mut request = self.agent.get(url);
+        let mut request = self.agent.get(url).header("User-Agent", USER_AGENT);
         for (key, value) in query {
             request = request.query(key, value);
         }
@@ -96,8 +142,16 @@ impl OpenMeteo {
 }
 
 impl WeatherSource for OpenMeteo {
-    fn home(&self) -> &str {
-        &self.home
+    fn here(&self) -> Result<Weather> {
+        let (lat, lon) = self
+            .use_location
+            .then(crate::winsys::location)
+            .flatten()
+            .ok_or_else(|| NovaError::Tool(NO_LOCATION.into()))?;
+        // Unos 1 km de precisión bastan para el clima.
+        let (lat, lon) = (rounded(lat), rounded(lon));
+        let place = self.place_name(lat, lon);
+        self.forecast(&place, lat, lon)
     }
 
     fn today(&self, city: &str) -> Result<Weather> {
@@ -112,23 +166,28 @@ impl WeatherSource for OpenMeteo {
         )?;
         let (place, lat, lon) = parse_place(&places)
             .ok_or_else(|| NovaError::Tool(format!("no encontré la ciudad «{}»", city.trim())))?;
-        let forecast = self.get(
-            FORECAST_URL,
-            &[
-                ("latitude", lat.to_string()),
-                ("longitude", lon.to_string()),
-                ("current", "temperature_2m,weather_code".into()),
-                (
-                    "daily",
-                    "temperature_2m_max,temperature_2m_min,precipitation_probability_max".into(),
-                ),
-                ("timezone", "auto".into()),
-                ("forecast_days", "1".into()),
-            ],
-        )?;
-        parse_forecast(&place, &forecast)
-            .ok_or_else(|| NovaError::Tool("el servicio del clima no trajo el pronóstico".into()))
+        self.forecast(&place, lat, lon)
     }
+}
+
+const NO_LOCATION: &str = "no sé dónde está el usuario: Windows no dio la ubicación (puede estar \
+                           apagada en Configuración de Windows → Privacidad → Ubicación). Si quiere \
+                           el clima, que nombre la ciudad";
+
+fn rounded(degrees: f64) -> f64 {
+    (degrees * 100.0).round() / 100.0
+}
+
+/// La ciudad o el pueblo de una respuesta de Nominatim.
+fn parse_reverse(body: &Value) -> Option<String> {
+    let address = &body["address"];
+    ["city", "town", "village", "municipality", "county", "state"]
+        .iter()
+        .find_map(|key| address[*key].as_str())
+        .or_else(|| body["name"].as_str())
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_string)
 }
 
 fn parse_place(body: &Value) -> Option<(String, f64, f64)> {
@@ -267,11 +326,11 @@ pub(crate) static DAY_TOOLS: &[ToolSpec] = &[
         name: "clima",
         label: "Clima",
         description: "El clima de hoy: temperatura ahora, mínima y máxima, y si va a llover. \
-                      Sin ciudad usa la del usuario.",
+                      Sin ciudad usa la ubicación del usuario.",
         risk: Risk::Lectura,
         params: &[Param {
             name: "ciudad",
-            description: "La ciudad que nombra el usuario; vacío para la suya.",
+            description: "La ciudad que nombra el usuario; vacío para donde está.",
             kind: ParamKind::Text,
             required: false,
         }],
@@ -308,41 +367,27 @@ fn clima(ciudad: &str, ctx: &ToolContext) -> Result<ToolOutcome> {
     let source = ctx
         .weather
         .ok_or_else(|| NovaError::Tool("ahora no puedo revisar el clima".into()))?;
-    let city = match ciudad.trim() {
-        "" => source.home(),
-        c => c,
+    let weather = match ciudad.trim() {
+        "" => source.here()?,
+        city => source.today(city)?,
     };
-    if city.is_empty() {
-        return Err(NovaError::Tool(
-            "no sé de qué ciudad; pregúntale al usuario o que la ponga en Automatizaciones".into(),
-        ));
-    }
-    let weather = source.today(city)?;
-    Ok(ToolOutcome::ok(
-        format!("Clima en {}", weather.place),
-        weather.sentence(),
-    ))
+    let title = match weather.place.as_str() {
+        "" => "Clima donde estás".to_string(),
+        place => format!("Clima en {place}"),
+    };
+    Ok(ToolOutcome::ok(title, weather.sentence()))
 }
 
 fn resumen(ctx: &ToolContext) -> Result<ToolOutcome> {
     let db = ctx
         .db
         .ok_or_else(|| NovaError::Tool("la agenda no está disponible".into()))?;
-    let mut note = String::new();
-    let weather = match ctx.weather {
-        Some(source) if !source.home().is_empty() => match source.today(source.home()) {
-            Ok(w) => Some(w),
-            Err(e) => {
-                note = format!(" (No pude ver el clima: {e}.)");
-                None
-            }
-        },
-        _ => None,
-    };
+    // Sin ubicación no se dice nada del clima.
+    let weather = ctx.weather.and_then(|source| source.here().ok());
     let text = compose(db, ctx.host.now(), "", weather.as_ref())?;
     // El saludo lo pone el modelo a su manera.
     let body = text.split_once(". ").map(|(_, rest)| rest).unwrap_or(&text);
-    Ok(ToolOutcome::ok("Resumen del día", format!("{body}{note}")))
+    Ok(ToolOutcome::ok("Resumen del día", body.to_string()))
 }
 
 #[cfg(test)]
@@ -400,6 +445,25 @@ mod tests {
             ..sunny()
         };
         assert!(dry.sentence().ends_with("sin lluvia a la vista."));
+        let nameless = Weather {
+            place: String::new(),
+            ..sunny()
+        };
+        assert!(nameless.sentence().starts_with("Donde estás hay 13 °C"));
+    }
+
+    #[test]
+    fn names_the_place_from_nominatim() {
+        let body = json!({ "name": "Bogotá", "address": { "city": "Bogotá", "state": "Bogotá, Distrito Capital", "country": "Colombia" } });
+        assert_eq!(parse_reverse(&body), Some("Bogotá".into()));
+        let rural = json!({ "address": { "village": "Sora", "county": "Centro" } });
+        assert_eq!(parse_reverse(&rural), Some("Sora".into()));
+        assert_eq!(
+            parse_reverse(&json!({ "error": "Unable to geocode" })),
+            None
+        );
+        assert_eq!(rounded(4.711_234), 4.71);
+        assert_eq!(rounded(-74.072_09), -74.07);
     }
 
     #[test]

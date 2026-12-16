@@ -288,8 +288,9 @@ pub struct ProactiveConfig {
     pub morning_summary: bool,
     /// Desde qué hora ("HH:MM") vale el resumen de la mañana; hasta el mediodía.
     pub summary_from: String,
-    /// Ciudad para el clima. Vacío: sin clima.
-    pub weather_city: String,
+    /// Decir el clima de donde estás, con la ubicación de Windows. Sin
+    /// ubicación, el resumen va sin clima.
+    pub weather_here: bool,
 }
 
 impl Default for ProactiveConfig {
@@ -301,7 +302,7 @@ impl Default for ProactiveConfig {
             gaming: false,
             morning_summary: true,
             summary_from: "06:00".into(),
-            weather_city: "Tunja".into(),
+            weather_here: true,
         }
     }
 }
@@ -484,11 +485,6 @@ impl Config {
                     "la hora del resumen de la mañana debe ser antes del mediodía (HH:MM)".into(),
                 ))
             }
-        }
-        if self.proactive.weather_city.chars().count() > 80 {
-            return Err(NovaError::Config(
-                "el nombre de la ciudad es muy largo".into(),
-            ));
         }
         let dictation = self.voice.dictation_hotkey.trim();
         if dictation.len() > 40 {

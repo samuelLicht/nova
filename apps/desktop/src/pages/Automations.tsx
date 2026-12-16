@@ -45,7 +45,6 @@ export function Automations() {
   const [editing, setEditing] = useState<number | null>(null);
   const [routine, setRoutine] = useState(emptyRoutine);
   const [game, setGame] = useState("");
-  const [city, setCity] = useState<string | null>(null);
   const gaming = useGaming();
 
   const reload = useCallback(async () => {
@@ -228,22 +227,15 @@ export function Automations() {
                 }}
               />
             </label>
-            <label className="text-sm">
-              <span className="mb-1.5 block text-fg-2">Ciudad para el clima</span>
-              <input
-                className={inputClass}
-                maxLength={80}
-                placeholder="Vacío: sin clima"
-                value={city ?? config.proactive.weather_city}
-                onChange={(e) => setCity(e.target.value)}
-                onBlur={() => {
-                  if (city !== null && city !== config.proactive.weather_city) setProactive({ weather_city: city.trim() });
-                  setCity(null);
-                }}
-              />
-            </label>
           </div>
-          <p className="mt-2 text-xs text-fg-3">El clima viene de Open-Meteo, gratis y sin cuenta: solo se envía el nombre de la ciudad.</p>
+          <div className="mt-3">
+            <Toggle
+              label="Clima de donde estás"
+              description="Usa la ubicación de Windows. Si está apagada o no responde, el resumen va sin clima. El clima viene de Open-Meteo y el nombre del lugar de OpenStreetMap, gratis y sin cuenta; solo se envían tus coordenadas aproximadas (unos 1 km)."
+              checked={config.proactive.weather_here}
+              onChange={(v) => setProactive({ weather_here: v })}
+            />
+          </div>
         </Panel>
       )}
 

@@ -99,6 +99,37 @@ pub enum Placement {
 }
 
 /// Las ventanas abiertas de otras apps, de la de adelante a la de atrás.
+/// Latitud y longitud según la ubicación de Windows. `None` si está apagada,
+/// sin permiso para apps de escritorio o tarda más de 10 s. Se guarda 20
+/// minutos para no preguntarle a Windows cada vez.
+pub fn location() -> Option<(f64, f64)> {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    type Reading = (Instant, Option<(f64, f64)>);
+    static CACHE: Mutex<Option<Reading>> = Mutex::new(None);
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((when, value)) = *cache {
+        // Un fallo se vuelve a intentar antes que un acierto.
+        let keep = if value.is_some() { 20 * 60 } else { 5 * 60 };
+        if when.elapsed() < Duration::from_secs(keep) {
+            return value;
+        }
+    }
+    let value = read_location();
+    *cache = Some((Instant::now(), value));
+    value
+}
+
+#[cfg(windows)]
+fn read_location() -> Option<(f64, f64)> {
+    std::thread::spawn(win::location).join().ok().flatten()
+}
+
+#[cfg(not(windows))]
+fn read_location() -> Option<(f64, f64)> {
+    None
+}
+
 #[cfg(windows)]
 pub fn windows() -> Result<Vec<WindowInfo>> {
     win::list_windows()
@@ -461,6 +492,46 @@ mod win {
             let _ = SetForegroundWindow(hwnd);
         }
         Ok(())
+    }
+
+    /// La posición que da Windows (Wi-Fi, IP o GPS), en un hilo propio con COM.
+    pub fn location() -> Option<(f64, f64)> {
+        use windows::Devices::Geolocation::{
+            GeolocationAccessStatus, Geolocator, PositionAccuracy,
+        };
+        use windows::Foundation::TimeSpan;
+        use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_MULTITHREADED};
+        // SAFETY: COM se inicia y se cierra en este mismo hilo.
+        let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        let read = || -> windows::core::Result<Option<(f64, f64)>> {
+            if Geolocator::RequestAccessAsync()?.join()? != GeolocationAccessStatus::Allowed {
+                return Ok(None);
+            }
+            let locator = Geolocator::new()?;
+            locator.SetDesiredAccuracy(PositionAccuracy::Default)?;
+            const SECOND: i64 = 10_000_000; // TimeSpan cuenta en pasos de 100 ns.
+            let position = locator
+                .GetGeopositionAsyncWithAgeAndTimeout(
+                    TimeSpan {
+                        Duration: 10 * 60 * SECOND,
+                    },
+                    TimeSpan {
+                        Duration: 10 * SECOND,
+                    },
+                )?
+                .join()?;
+            let point = position.Coordinate()?.Point()?.Position()?;
+            Ok(Some((point.Latitude, point.Longitude)))
+        };
+        let value = read().unwrap_or_else(|e| {
+            log::info!("sin ubicación de Windows: {e}");
+            None
+        });
+        if com.is_ok() {
+            // SAFETY: pareja del CoInitializeEx que sí funcionó.
+            unsafe { CoUninitialize() };
+        }
+        value.filter(|(lat, lon)| lat.is_finite() && lon.is_finite())
     }
 
     pub fn type_text(id: isize, text: &str) -> Result<()> {

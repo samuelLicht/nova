@@ -111,15 +111,11 @@ fn speak_summary(app: &AppHandle, config: &Config, now: DateTime<FixedOffset>) {
         .name("nova-resumen".into())
         .spawn(move || {
             let state = app.state::<AppState>();
-            let source = OpenMeteo::new(&config.proactive.weather_city);
-            let weather = if source.home().is_empty() {
-                None
-            } else {
-                source
-                    .today(source.home())
-                    .map_err(|e| log::warn!("resumen sin clima: {e}"))
-                    .ok()
-            };
+            // Sin ubicación, el resumen va sin clima.
+            let weather = OpenMeteo::new(config.proactive.weather_here)
+                .here()
+                .map_err(|e| log::info!("resumen sin clima: {e}"))
+                .ok();
             match briefing::compose(&state.db, now, &nickname(&config), weather.as_ref()) {
                 Ok(text) => {
                     let speak = !crate::gaming::is_on(&app) && !config.proactive.focus;
@@ -177,7 +173,7 @@ fn run_routine(app: &AppHandle, state: &AppState, routine: &Routine) -> CmdResul
         .map(|d| d.join("NOVA").join("Notas"));
     let music = crate::music::player(app);
     let captures_dir = crate::chat::captures_dir(app);
-    let weather = OpenMeteo::new(&config.proactive.weather_city);
+    let weather = OpenMeteo::new(config.proactive.weather_here);
     let ctx = ToolContext {
         allowed_folders: &config.permissions.allowed_folders,
         host: host.as_ref(),
