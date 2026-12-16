@@ -6,7 +6,7 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use nova_core::config::VoiceConfig;
 use nova_core::voice_link::VoiceLink;
@@ -23,6 +23,14 @@ type CmdResult<T> = Result<T, String>;
 const CORE_LABEL: &str = "core";
 const CORE_SIZE: f64 = 148.0;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(8);
+/// Cuánto espera un dictado a que hables antes de olvidarse de la ventana.
+const DICTATION_WINDOW: Duration = Duration::from_secs(60);
+
+/// Un dictado pedido con el atajo: lo próximo que digas va a esa ventana.
+struct Dictation {
+    window: isize,
+    since: Instant,
+}
 
 #[derive(Default)]
 pub struct VoiceRuntime {
@@ -32,6 +40,7 @@ pub struct VoiceRuntime {
     voice_turn: Mutex<bool>,
     /// Cuenta los cambios de estado, para no esconder el núcleo con un aviso viejo.
     changes: AtomicU64,
+    dictation: Mutex<Option<Dictation>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -107,6 +116,7 @@ fn settings(voice: &VoiceConfig) -> Value {
         "passive": voice.passive_listening,
         "wake_phrases": voice.wake_phrases,
         "wake_strict": voice.wake_strict,
+        "own_detector": voice.own_wake_detector,
         "engine": voice.tts_engine,
         "voice": voice.tts_voice,
         "speed": voice.tts_speed,
@@ -137,6 +147,9 @@ fn on_event(app: &AppHandle, event: Value) {
             if let Some(text) = event["text"].as_str() {
                 heard(app, text.to_string());
             }
+        }
+        "no_speech" => {
+            state.voice.dictation.lock().unwrap().take();
         }
         "voice_error" => {
             let message = event["message"].as_str().unwrap_or("error de voz");
@@ -171,9 +184,27 @@ fn on_event(app: &AppHandle, event: Value) {
     }
 }
 
-/// Lo que dijiste se vuelve un turno de chat.
+/// Lo que dijiste se vuelve un turno de chat, o se escribe donde estás si
+/// pediste dictar.
 fn heard(app: &AppHandle, text: String) {
     let state = app.state::<AppState>();
+    let pending = state
+        .voice
+        .dictation
+        .lock()
+        .unwrap()
+        .take()
+        .filter(|d| d.since.elapsed() < DICTATION_WINDOW);
+    if let Some(dictation) = pending {
+        write_dictation(app, dictation.window, &text);
+        return;
+    }
+    if let Some(rest) = dictation_request(&text) {
+        if let Some(window) = nova_core::winsys::active_window() {
+            write_dictation(app, window.id, &rest);
+            return;
+        }
+    }
     if chat::is_running(&state) {
         speak(app, "Dame un momento, todavía estoy con lo anterior.");
         return;
@@ -191,6 +222,79 @@ fn heard(app: &AppHandle, text: String) {
         *state.voice.voice_turn.lock().unwrap() = false;
         speak(app, &message);
     }
+}
+
+/// «Dicta hola a todos» → «Hola a todos».
+fn dictation_request(text: &str) -> Option<String> {
+    let clean = text.trim_start_matches(|c: char| !c.is_alphanumeric());
+    let lower = clean.to_lowercase();
+    let prefix = ["dictado", "dicta"]
+        .into_iter()
+        .find(|p| lower.starts_with(p))?;
+    let rest = clean[prefix.len()..].trim_start_matches(|c: char| !c.is_alphanumeric());
+    if rest.is_empty() || !clean[prefix.len()..].starts_with(|c: char| !c.is_alphanumeric()) {
+        return None;
+    }
+    let mut chars = rest.chars();
+    let first = chars.next()?;
+    Some(first.to_uppercase().chain(chars).collect())
+}
+
+/// Escribe lo dictado en la ventana, con un espacio al final para que el
+/// siguiente dictado no quede pegado.
+fn write_dictation(app: &AppHandle, window: isize, text: &str) {
+    let text = text.trim();
+    let state = app.state::<AppState>();
+    if text.is_empty() {
+        return;
+    }
+    let typed = nova_core::winsys::type_text(window, &format!("{text} "));
+    let _ = state.db.log_action(
+        "voz",
+        "dictado",
+        &json!({ "caracteres": text.chars().count() }),
+        if typed.is_ok() { "ok" } else { "error" },
+        typed.as_ref().err().map(|e| e.to_string()).as_deref(),
+    );
+    if let Err(err) = typed {
+        log::warn!("dictado: {err}");
+        speak(app, &format!("No pude escribirlo: {err}."));
+    }
+    refresh_core(app);
+}
+
+/// El atajo de dictar: escucha y escribe lo que digas en la ventana que
+/// estás usando. Si ya está esperando el dictado, lo cancela.
+pub fn dictate(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    let Some(link) = link(app) else {
+        let _ = app.emit(
+            "voice-event",
+            json!({ "type": "voice_error", "kind": "sin_motor", "message": "El motor de voz no está activo." }),
+        );
+        return;
+    };
+    let waiting = state.voice.dictation.lock().unwrap().take().is_some();
+    let listening = matches!(
+        state.voice.snapshot.lock().unwrap().state.as_str(),
+        "escuchando" | "transcribiendo"
+    );
+    if waiting && listening {
+        link.send(json!({ "type": "voice_cancel" }));
+        return;
+    }
+    let Some(window) = nova_core::winsys::active_window() else {
+        speak(
+            app,
+            "Abre la ventana donde quieres escribir y vuelve a pedirlo.",
+        );
+        return;
+    };
+    *state.voice.dictation.lock().unwrap() = Some(Dictation {
+        window: window.id,
+        since: Instant::now(),
+    });
+    link.send(json!({ "type": "voice_listen" }));
 }
 
 fn finished(app: &AppHandle, outcome: TurnOutcome) {
@@ -457,5 +561,25 @@ mod tests {
         assert_eq!(value["stt_model"], "large-v3-turbo");
         assert_eq!(value["wake_phrases"], json!(["activación nova"]));
         assert_eq!(value["wake_strict"], json!(true));
+        assert_eq!(value["own_detector"], json!(true));
+    }
+
+    #[test]
+    fn understands_spoken_dictation() {
+        assert_eq!(
+            dictation_request("Dicta: hola a todos.").as_deref(),
+            Some("Hola a todos.")
+        );
+        assert_eq!(
+            dictation_request("¡dicta nos vemos mañana!").as_deref(),
+            Some("Nos vemos mañana!")
+        );
+        assert_eq!(
+            dictation_request("dictado, listo").as_deref(),
+            Some("Listo")
+        );
+        assert_eq!(dictation_request("dictadura de los números"), None);
+        assert_eq!(dictation_request("dicta"), None);
+        assert_eq!(dictation_request("abre chrome"), None);
     }
 }

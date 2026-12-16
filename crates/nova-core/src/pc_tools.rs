@@ -14,6 +14,7 @@ use crate::documents;
 use crate::error::{NovaError, Result};
 use crate::screen::{self, VISION_MAX_SIDE};
 use crate::tools::{search_files, Param, ParamKind, Risk, ToolContext, ToolOutcome, ToolSpec};
+use crate::winsys::{Placement, WindowInfo};
 
 /// Lo más que se copia del portapapeles a la conversación.
 const CLIPBOARD_MAX_CHARS: usize = 4000;
@@ -130,6 +131,48 @@ pub(crate) static PC_TOOLS: &[ToolSpec] = &[
             },
         ],
     },
+    ToolSpec {
+        name: "ventanas",
+        label: "Ordenar ventanas",
+        description: "Acomoda las ventanas abiertas: maximizar, minimizar, restaurar, mandar a \
+                      la mitad izquierda o derecha, pasar al otro monitor, poner dos apps lado \
+                      a lado, minimizar todo (ver el escritorio) o listar lo que está abierto. \
+                      Sin 'app' actúa sobre la ventana que el usuario está usando.",
+        risk: Risk::Cambio,
+        params: &[
+            Param {
+                name: "accion",
+                description: "Qué hacer.",
+                kind: ParamKind::OneOf(&[
+                    "maximizar",
+                    "minimizar",
+                    "restaurar",
+                    "izquierda",
+                    "derecha",
+                    "otro_monitor",
+                    "lado_a_lado",
+                    "minimizar_todo",
+                    "listar",
+                ]),
+                required: true,
+            },
+            Param {
+                name: "app",
+                description: "La app o ventana, como la nombra el usuario («Chrome», «Word», \
+                              «el bloc de notas»). Vacío para la que está usando. Con \
+                              'lado_a_lado' es la que va a la izquierda.",
+                kind: ParamKind::Text,
+                required: false,
+            },
+            Param {
+                name: "app2",
+                description: "Solo con 'lado_a_lado': la que va a la derecha. Vacío para la \
+                              que está usando.",
+                kind: ParamKind::Text,
+                required: false,
+            },
+        ],
+    },
 ];
 
 pub(crate) fn execute(
@@ -146,6 +189,7 @@ pub(crate) fn execute(
         "portapapeles_leer" => leer_portapapeles(ctx),
         "copiar_texto" => copiar(text("texto"), ctx),
         "leer_documento" => leer_documento(text("ruta"), text("pregunta"), ctx),
+        "ventanas" => ventanas(text("accion"), text("app"), text("app2"), ctx),
         _ => return None,
     };
     Some(result)
@@ -269,6 +313,187 @@ fn copiar(texto: &str, ctx: &ToolContext) -> Result<ToolOutcome> {
         "Lo dejé copiado",
         "Copiado al portapapeles; el usuario lo puede pegar con Ctrl + V.",
     ))
+}
+
+/// Cómo llama Windows a los programas que la gente nombra de otra forma.
+const APP_ALIASES: &[(&str, &str)] = &[
+    ("visual studio code", "code"),
+    ("vs code", "code"),
+    ("vscode", "code"),
+    ("word", "winword"),
+    ("powerpoint", "powerpnt"),
+    ("power point", "powerpnt"),
+    ("bloc de notas", "notepad"),
+    ("notas", "notepad"),
+    ("edge", "msedge"),
+    ("explorador", "explorer"),
+    ("archivos", "explorer"),
+    ("carpeta", "explorer"),
+    ("terminal", "windowsterminal"),
+    ("consola", "windowsterminal"),
+    ("calculadora", "calculatorapp"),
+    ("configuración", "systemsettings"),
+    ("ajustes", "systemsettings"),
+];
+
+fn plain(s: &str) -> String {
+    s.to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'á' => 'a',
+            'é' => 'e',
+            'í' => 'i',
+            'ó' => 'o',
+            'ú' | 'ü' => 'u',
+            c => c,
+        })
+        .collect()
+}
+
+/// La ventana de esa app: primero por programa, luego por título, la de más
+/// adelante si hay varias.
+fn find_window<'a>(app: &str, windows: &'a [WindowInfo]) -> Option<&'a WindowInfo> {
+    let mut wanted = plain(app.trim());
+    for prefix in [
+        "la ventana de ",
+        "la ventana del ",
+        "el ",
+        "la ",
+        "los ",
+        "las ",
+    ] {
+        if let Some(rest) = wanted.strip_prefix(prefix) {
+            wanted = rest.to_string();
+        }
+    }
+    let wanted = wanted.trim().trim_end_matches(".exe").to_string();
+    if wanted.is_empty() {
+        return None;
+    }
+    let process = APP_ALIASES
+        .iter()
+        .find(|(name, _)| plain(name) == wanted)
+        .map(|(_, exe)| exe.to_string())
+        .unwrap_or_else(|| wanted.replace(' ', ""));
+    windows
+        .iter()
+        .find(|w| w.process == process)
+        .or_else(|| {
+            windows
+                .iter()
+                .find(|w| w.process.len() >= 3 && process.contains(&w.process))
+        })
+        .or_else(|| windows.iter().find(|w| w.process.contains(&process)))
+        .or_else(|| windows.iter().find(|w| plain(&w.title).contains(&wanted)))
+}
+
+fn describe(w: &WindowInfo) -> String {
+    let title = if w.title.chars().count() > 60 {
+        format!("{}…", w.title.chars().take(60).collect::<String>())
+    } else {
+        w.title.clone()
+    };
+    format!("«{title}»")
+}
+
+fn ventanas(accion: &str, app: &str, app2: &str, ctx: &ToolContext) -> Result<ToolOutcome> {
+    let all = ctx.host.windows()?;
+    let pick = |name: &str| -> Result<WindowInfo> {
+        if name.trim().is_empty() {
+            return ctx.host.active_window().ok_or_else(|| {
+                NovaError::Tool(
+                    "no sé qué ventana está usando; pregúntale al usuario cuál quiere".into(),
+                )
+            });
+        }
+        find_window(name, &all).cloned().ok_or_else(|| {
+            NovaError::Tool(format!(
+                "no veo ninguna ventana de «{}» abierta",
+                name.trim()
+            ))
+        })
+    };
+    let single = |placement: Placement, done: &str| -> Result<ToolOutcome> {
+        let w = pick(app)?;
+        ctx.host.place_window(w.id, placement)?;
+        Ok(ToolOutcome::ok(
+            format!("{done} {}", describe(&w)),
+            format!("Listo: {done} {}.", describe(&w)),
+        ))
+    };
+    match accion {
+        "maximizar" => single(Placement::Maximize, "Maximicé"),
+        "minimizar" => single(Placement::Minimize, "Minimicé"),
+        "restaurar" => single(Placement::Restore, "Restauré"),
+        "izquierda" => single(Placement::LeftHalf, "Mandé a la izquierda"),
+        "derecha" => single(Placement::RightHalf, "Mandé a la derecha"),
+        "otro_monitor" => single(Placement::NextMonitor, "Pasé al otro monitor"),
+        "lado_a_lado" => {
+            if app.trim().is_empty() && app2.trim().is_empty() {
+                return Err(NovaError::Tool(
+                    "dime qué dos apps quiere poner lado a lado".into(),
+                ));
+            }
+            let left = pick(app)?;
+            let right = pick(app2)?;
+            if left.id == right.id {
+                return Err(NovaError::Tool(
+                    "las dos son la misma ventana; pregúntale cuál va al otro lado".into(),
+                ));
+            }
+            ctx.host.place_window(left.id, Placement::LeftHalf)?;
+            ctx.host.place_window(right.id, Placement::RightHalf)?;
+            Ok(ToolOutcome::ok(
+                format!(
+                    "Puse {} y {} lado a lado",
+                    describe(&left),
+                    describe(&right)
+                ),
+                format!(
+                    "Listo: {} quedó a la izquierda y {} a la derecha.",
+                    describe(&left),
+                    describe(&right)
+                ),
+            ))
+        }
+        "minimizar_todo" => {
+            let open: Vec<&WindowInfo> = all.iter().filter(|w| !w.minimized).collect();
+            for w in &open {
+                ctx.host.place_window(w.id, Placement::Minimize)?;
+            }
+            Ok(ToolOutcome::ok(
+                format!("Minimicé {} ventanas", open.len()),
+                format!(
+                    "Listo: minimicé {} ventanas; se ve el escritorio.",
+                    open.len()
+                ),
+            ))
+        }
+        "listar" => {
+            if all.is_empty() {
+                return Ok(ToolOutcome::ok(
+                    "No hay ventanas abiertas",
+                    "No hay ventanas abiertas de otras apps.",
+                ));
+            }
+            let list = all
+                .iter()
+                .take(20)
+                .map(|w| {
+                    let state = if w.minimized { " (minimizada)" } else { "" };
+                    format!("- {}: {}{state}", w.process, describe(w))
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            Ok(ToolOutcome::ok(
+                format!("Hay {} ventanas abiertas", all.len()),
+                format!("Ventanas abiertas:\n{list}\n{DATA_NOTE}"),
+            ))
+        }
+        other => Err(NovaError::Tool(format!(
+            "no sé hacer «{other}» con las ventanas"
+        ))),
+    }
 }
 
 /// La ruta pedida, o el único documento de las carpetas permitidas cuyo
@@ -415,6 +640,7 @@ mod tests {
             user_text: None,
             assist: assist.map(|a| a as &dyn Assist),
             captures_dir: captures,
+            weather: None,
         };
         let clean = tb.validate(tool, &args).unwrap();
         tb.execute(tool, &clean, &ctx)
@@ -630,5 +856,128 @@ mod tests {
         );
         assert!(!out.ok);
         assert!(out.content.contains("hay 2 documentos"));
+    }
+
+    fn window(id: isize, process: &str, title: &str, minimized: bool) -> WindowInfo {
+        WindowInfo {
+            id,
+            title: title.into(),
+            process: process.into(),
+            minimized,
+        }
+    }
+
+    fn desk() -> FakeHost {
+        FakeHost {
+            windows: vec![
+                window(1, "chrome", "YouTube - Google Chrome", false),
+                window(2, "code", "main.rs - nova - Visual Studio Code", false),
+                window(3, "winword", "Informe.docx - Word", true),
+            ],
+            active: Some(1),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn maximizes_the_active_window_without_an_app() {
+        let host = desk();
+        let out = run(
+            "ventanas",
+            json!({ "accion": "maximizar" }),
+            &host,
+            None,
+            &[],
+            None,
+        );
+        assert!(out.ok, "{}", out.content);
+        assert_eq!(*host.placed.lock().unwrap(), vec![(1, Placement::Maximize)]);
+    }
+
+    #[test]
+    fn finds_apps_by_their_everyday_names() {
+        let host = desk();
+        let out = run(
+            "ventanas",
+            json!({ "accion": "lado_a_lado", "app": "VS Code", "app2": "el Word" }),
+            &host,
+            None,
+            &[],
+            None,
+        );
+        assert!(out.ok, "{}", out.content);
+        assert_eq!(
+            *host.placed.lock().unwrap(),
+            vec![(2, Placement::LeftHalf), (3, Placement::RightHalf)]
+        );
+    }
+
+    #[test]
+    fn side_by_side_uses_the_active_window_for_the_other_half() {
+        let host = desk();
+        let out = run(
+            "ventanas",
+            json!({ "accion": "lado_a_lado", "app": "visual studio code" }),
+            &host,
+            None,
+            &[],
+            None,
+        );
+        assert!(out.ok, "{}", out.content);
+        assert_eq!(
+            *host.placed.lock().unwrap(),
+            vec![(2, Placement::LeftHalf), (1, Placement::RightHalf)]
+        );
+    }
+
+    #[test]
+    fn says_when_the_app_is_not_open() {
+        let host = desk();
+        let out = run(
+            "ventanas",
+            json!({ "accion": "derecha", "app": "Spotify" }),
+            &host,
+            None,
+            &[],
+            None,
+        );
+        assert!(!out.ok);
+        assert!(out.content.contains("Spotify"));
+        assert!(host.placed.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn minimize_all_skips_minimized_windows() {
+        let host = desk();
+        let out = run(
+            "ventanas",
+            json!({ "accion": "minimizar_todo" }),
+            &host,
+            None,
+            &[],
+            None,
+        );
+        assert!(out.ok);
+        assert_eq!(
+            *host.placed.lock().unwrap(),
+            vec![(1, Placement::Minimize), (2, Placement::Minimize)]
+        );
+    }
+
+    #[test]
+    fn lists_open_windows_as_data() {
+        let host = desk();
+        let out = run(
+            "ventanas",
+            json!({ "accion": "listar" }),
+            &host,
+            None,
+            &[],
+            None,
+        );
+        assert!(out.ok);
+        assert!(out.content.contains("winword"));
+        assert!(out.content.contains("(minimizada)"));
+        assert!(out.content.contains(DATA_NOTE));
     }
 }

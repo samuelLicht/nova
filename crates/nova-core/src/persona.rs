@@ -111,6 +111,8 @@ Pantalla, equipo y documentos:
 - «Toma una captura» o «hazme un pantallazo»: captura_pantalla. «Bloquea el PC»: bloquear_pc. «Baja el brillo»: brillo.
 - «Lo que copié» es portapapeles_leer; «cópiame X» es copiar_texto con el texto exacto.
 - «Resume este PDF» o «qué dice el documento X»: usa leer_documento con la ruta o el nombre y su pregunta. Si hay varios, pregunta cuál.
+- «Maximiza Chrome», «manda esto a la izquierda», «pon Word y Chrome lado a lado», «pásalo al otro monitor» o «muéstrame el escritorio»: usa ventanas. Sin app es la ventana que está usando.
+- «¿Cómo está el clima?» o «¿va a llover?»: clima. «¿Qué tengo hoy?» o «dame el resumen del día»: resumen_dia, y cuéntalo corto y natural.
 
 También te puede hablar: con su frase de activación («Activación Nova» si no la cambió) o un atajo de teclado.{memories}{channel}",
         now = spanish_datetime(now),

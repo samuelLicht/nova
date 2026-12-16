@@ -4,14 +4,19 @@ Todos son gratis y de licencia abierta:
 - Whisper (MIT) en formato CTranslate2, desde Hugging Face.
 - Kokoro-82M (Apache 2.0) en ONNX, desde las versiones publicadas de kokoro-onnx.
 - Chatterbox Multilingual con el ajuste de español latino (MIT), desde Hugging Face.
+- Vosk pequeño en español (Apache 2.0), desde alphacephei.com, para el detector
+  propio de la frase de activación.
 """
 
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import os
+import shutil
 import sys
 import urllib.request
+import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -60,6 +65,20 @@ NATURAL_FILES = (
     HubFile(*_CHATTERBOX_ES, "t3_es_mx_latam.safetensors", 2_143_990_280),
     HubFile(*_CHATTERBOX_ES, "s3gen_v3.pt", 1_056_903_694),
 )
+
+VOSK_BASE = "https://alphacephei.com/vosk/models/"
+VOSK_NAME = "vosk-model-small-es-0.42"
+VOSK_FILE = RemoteFile(
+    f"{VOSK_NAME}.zip",
+    "09b239888f633ef2f0b4e09736e3d9936acfd810bc65d53fad45261762c6511f",
+    39_817_833,
+)
+
+
+def vosk_installed() -> bool:
+    """¿Está la biblioteca del detector propio?"""
+    return importlib.util.find_spec("vosk") is not None
+
 
 # Tamaño aproximado de cada modelo de Whisper, para avisar antes de bajarlo.
 WHISPER_SIZES_MB = {"tiny": 75, "base": 145, "small": 485, "large-v3-turbo": 1620}
@@ -125,12 +144,36 @@ class ModelStore:
             if progress:
                 progress(f.name, f.size, f.size)
 
+    def vosk_dir(self) -> Path:
+        return self.root / "vosk" / VOSK_NAME
+
+    def has_vosk(self) -> bool:
+        d = self.vosk_dir()
+        return (d / "am" / "final.mdl").is_file() and (d / "conf" / "model.conf").is_file()
+
+    def download_vosk(self, progress: ProgressFn | None = None) -> None:
+        if self.has_vosk():
+            return
+        parent = self.vosk_dir().parent
+        parent.mkdir(parents=True, exist_ok=True)
+        archive = parent / VOSK_FILE.name
+        _download(VOSK_BASE + VOSK_FILE.name, archive, VOSK_FILE, progress)
+        try:
+            _extract(archive, parent, VOSK_NAME)
+        finally:
+            archive.unlink(missing_ok=True)
+        if not self.has_vosk():
+            raise RuntimeError("el modelo del detector propio no quedó completo")
+
     def has_whisper(self, name: str) -> bool:
         d = self.whisper_dir(name)
         return (d / "model.bin").is_file() and (d / "config.json").is_file()
 
-    def status(self, whisper_models: list[str], natural: bool = False) -> dict[str, object]:
-        """`natural` dice si la voz natural está instalada y elegida: solo así cuenta."""
+    def status(
+        self, whisper_models: list[str], natural: bool = False, spotter: bool = False
+    ) -> dict[str, object]:
+        """`natural` dice si la voz natural está instalada y elegida; `spotter`, si el
+        detector propio está instalado y encendido: solo así cuentan."""
         missing_mb = 0
         whisper = {}
         for name in whisper_models:
@@ -144,12 +187,19 @@ class ModelStore:
         natural_ready = self.has_natural()
         if natural and not natural_ready:
             missing_mb += sum(f.size for f in NATURAL_FILES) // 1_000_000
+        spotter_ready = self.has_vosk()
+        if spotter and not spotter_ready:
+            missing_mb += VOSK_FILE.size // 1_000_000
         return {
             "dir": str(self.root),
             "kokoro": kokoro,
             "whisper": whisper,
             "natural": natural_ready,
-            "ready": kokoro and all(whisper.values()) and (natural_ready or not natural),
+            "spotter": spotter_ready,
+            "ready": kokoro
+            and all(whisper.values())
+            and (natural_ready or not natural)
+            and (spotter_ready or not spotter),
             "missing_mb": missing_mb,
         }
 
@@ -192,3 +242,26 @@ def _download(url: str, path: Path, expected: RemoteFile, progress: ProgressFn |
         partial.unlink(missing_ok=True)
         raise RuntimeError(f"{expected.name} llegó dañado; vuelve a intentarlo")
     partial.replace(path)
+
+
+def _extract(archive: Path, parent: Path, name: str) -> None:
+    """Saca la carpeta `name` del zip sin dejar que nada salga de `parent`."""
+    target = parent / name
+    staging = parent / f"{name}.tmp"
+    shutil.rmtree(staging, ignore_errors=True)
+    staging.mkdir(parents=True)
+    root = staging.resolve()
+    with zipfile.ZipFile(archive) as zf:
+        for member in zf.infolist():
+            path = (staging / member.filename).resolve()
+            if not path.is_relative_to(root):
+                shutil.rmtree(staging, ignore_errors=True)
+                raise RuntimeError("el archivo del modelo trae rutas raras; no lo abro")
+        zf.extractall(staging)
+    inner = staging / name
+    if not inner.is_dir():
+        shutil.rmtree(staging, ignore_errors=True)
+        raise RuntimeError("el archivo del modelo no trae la carpeta esperada")
+    shutil.rmtree(target, ignore_errors=True)
+    inner.replace(target)
+    shutil.rmtree(staging, ignore_errors=True)

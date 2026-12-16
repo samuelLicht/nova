@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from fakes import FakeComponents, Recorder, silence, utterance
+from fakes import FakeComponents, FakeSpotter, Recorder, silence, utterance
 
 from nova_voice.voice import Settings, VoiceEngine, is_goodbye
 
@@ -62,6 +62,57 @@ def test_other_speech_is_ignored_and_never_reaches_the_big_model(tmp_path: Path)
     assert comps.wake.calls == [0.3]
     assert comps.stt.calls == []
     assert not events.of("transcript")
+    voice.shutdown()
+
+
+def test_own_detector_keeps_other_speech_away_from_whisper(tmp_path: Path) -> None:
+    spotter = FakeSpotter(hits={0.4})
+    comps = FakeComponents(
+        tmp_path,
+        frames=utterance(0.3, 1.5) + silence(1.0) + utterance(0.4, 1.5) + silence(1.0),
+        wake={0.3: "Activación Nova, abre Chrome", 0.4: "Activación Nova, ¿qué hora es?"},
+        stt={0.4: "Activación Nova, ¿qué hora es?"},
+        spotter=spotter,
+    )
+    voice, events = engine(comps)
+    voice.configure({"passive": True})
+    transcript = events.wait_for("transcript")[0]
+    assert transcript["text"] == "¿qué hora es?"
+    # El primer trozo no sonó a la frase: Whisper ni lo oyó.
+    assert spotter.calls == [0.3, 0.4]
+    assert comps.wake.calls == [0.4]
+    assert spotter.phrases == ["activación nova"]
+    voice.shutdown()
+
+
+def test_whisper_still_confirms_what_the_detector_lets_through(tmp_path: Path) -> None:
+    comps = FakeComponents(
+        tmp_path,
+        frames=utterance(0.3, 1.5) + silence(1.0),
+        wake={0.3: "la nova de la serie"},
+        spotter=FakeSpotter(hits={0.3}),
+    )
+    voice, events = engine(comps)
+    voice.configure({"passive": True})
+    time.sleep(0.6)
+    assert comps.wake.calls == [0.3]
+    assert not events.of("wake")
+    voice.shutdown()
+
+
+def test_own_detector_can_be_turned_off(tmp_path: Path) -> None:
+    spotter = FakeSpotter(hits=set())
+    comps = FakeComponents(
+        tmp_path,
+        frames=utterance(0.3, 1.5) + silence(1.0),
+        wake={0.3: "Activación Nova, ¿qué hora es?"},
+        stt={0.3: "Activación Nova, ¿qué hora es?"},
+        spotter=spotter,
+    )
+    voice, events = engine(comps)
+    voice.configure({"passive": True, "own_detector": False})
+    assert events.wait_for("transcript")[0]["text"] == "¿qué hora es?"
+    assert spotter.calls == []
     voice.shutdown()
 
 

@@ -7,6 +7,7 @@ pub mod actions;
 pub mod agenda;
 pub mod agent;
 pub mod assist;
+pub mod briefing;
 pub mod calls;
 pub mod chats;
 pub mod config;

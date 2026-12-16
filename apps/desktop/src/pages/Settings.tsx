@@ -152,6 +152,12 @@ export function Settings() {
           onChange={(v) => update((c) => (c.voice.wake_strict = v))}
         />
         <Toggle
+          label="Detector de activación propio"
+          description="Un modelo pequeño que corre en tu PC revisa primero si dijiste la frase, y solo entonces se despierta Whisper. Gasta menos y se confunde menos con la música. Se descarga con los demás modelos de voz."
+          checked={draft.voice.own_wake_detector}
+          onChange={(v) => update((c) => (c.voice.own_wake_detector = v))}
+        />
+        <Toggle
           label="Pausar en llamadas"
           description="Mientras Discord u otra app de llamadas usa el micrófono, NOVA no escucha la frase de activación para no despertarse con las voces de la llamada. El atajo para hablarle sigue funcionando."
           checked={draft.voice.pause_in_calls}

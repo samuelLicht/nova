@@ -76,20 +76,89 @@ pub fn set_clipboard_text(_text: &str) -> Result<()> {
     only_windows()
 }
 
+/// Una ventana abierta de otra app.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WindowInfo {
+    /// El identificador de Windows (HWND), solo válido mientras siga abierta.
+    pub id: isize,
+    pub title: String,
+    /// Nombre del programa en minúsculas y sin «.exe», como «chrome».
+    pub process: String,
+    pub minimized: bool,
+}
+
+/// Dónde poner una ventana.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Placement {
+    Maximize,
+    Minimize,
+    Restore,
+    LeftHalf,
+    RightHalf,
+    NextMonitor,
+}
+
+/// Las ventanas abiertas de otras apps, de la de adelante a la de atrás.
+#[cfg(windows)]
+pub fn windows() -> Result<Vec<WindowInfo>> {
+    win::list_windows()
+}
+
+#[cfg(not(windows))]
+pub fn windows() -> Result<Vec<WindowInfo>> {
+    only_windows()
+}
+
+/// La ventana que estás usando (sin contar las de NOVA).
+#[cfg(windows)]
+pub fn active_window() -> Option<WindowInfo> {
+    win::active_window()
+}
+
+#[cfg(not(windows))]
+pub fn active_window() -> Option<WindowInfo> {
+    None
+}
+
+#[cfg(windows)]
+pub fn place_window(id: isize, placement: Placement) -> Result<()> {
+    win::place_window(id, placement)
+}
+
+#[cfg(not(windows))]
+pub fn place_window(_id: isize, _placement: Placement) -> Result<()> {
+    only_windows()
+}
+
+/// Escribe el texto en la ventana como si lo tecleara la persona.
+#[cfg(windows)]
+pub fn type_text(id: isize, text: &str) -> Result<()> {
+    win::type_text(id, text)
+}
+
+#[cfg(not(windows))]
+pub fn type_text(_id: isize, _text: &str) -> Result<()> {
+    only_windows()
+}
+
 #[cfg(windows)]
 mod win {
     use super::*;
+    use windows::core::BOOL;
     use windows::Win32::Devices::Display::{
         DestroyPhysicalMonitors, GetMonitorBrightness, GetNumberOfPhysicalMonitorsFromHMONITOR,
         GetPhysicalMonitorsFromHMONITOR, SetMonitorBrightness, PHYSICAL_MONITOR,
     };
-    use windows::Win32::Foundation::{HANDLE, HGLOBAL, HWND, POINT, RECT};
-    use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+    use windows::Win32::Foundation::{HANDLE, HGLOBAL, HWND, LPARAM, POINT, RECT};
+    use windows::Win32::Graphics::Dwm::{
+        DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS,
+    };
     use windows::Win32::Graphics::Gdi::{
-        BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC,
-        GetDIBits, GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, ReleaseDC, SelectObject,
-        BITMAPINFO, BITMAPINFOHEADER, BI_RGB, CAPTUREBLT, DIB_RGB_COLORS, HDC, HGDIOBJ, HMONITOR,
-        MONITORINFO, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY, SRCCOPY,
+        BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject,
+        EnumDisplayMonitors, GetDC, GetDIBits, GetMonitorInfoW, MonitorFromPoint,
+        MonitorFromWindow, ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
+        CAPTUREBLT, DIB_RGB_COLORS, HDC, HGDIOBJ, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST,
+        MONITOR_DEFAULTTOPRIMARY, SRCCOPY,
     };
     use windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
     use windows::Win32::System::DataExchange::{
@@ -100,9 +169,11 @@ mod win {
     use windows::Win32::System::Ole::CF_UNICODETEXT;
     use windows::Win32::System::Threading::GetCurrentProcessId;
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowRect, GetWindowTextLengthW,
-        GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, GWL_EXSTYLE,
-        GW_HWNDNEXT, PW_RENDERFULLCONTENT, WS_EX_TOOLWINDOW,
+        EnumWindows, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowRect,
+        GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow,
+        IsWindowVisible, IsZoomed, SetForegroundWindow, SetWindowPos, ShowWindow, GWL_EXSTYLE,
+        GW_HWNDNEXT, PW_RENDERFULLCONTENT, SWP_NOACTIVATE, SWP_NOZORDER, SW_MAXIMIZE, SW_MINIMIZE,
+        SW_RESTORE, WS_EX_TOOLWINDOW,
     };
 
     /// Lo más grande que se captura, para no pedir memoria de más.
@@ -130,10 +201,15 @@ mod win {
 
     /// Una ventana normal de otra app, visible y con título.
     fn usable(hwnd: HWND, me: u32) -> bool {
+        unsafe { !IsIconic(hwnd).as_bool() && listed(hwnd, me) }
+    }
+
+    /// Como [`usable`], pero también vale minimizada.
+    fn listed(hwnd: HWND, me: u32) -> bool {
         unsafe {
             let mut pid = 0u32;
             GetWindowThreadProcessId(hwnd, Some(&mut pid));
-            if pid == me || !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
+            if pid == me || !IsWindowVisible(hwnd).as_bool() {
                 return false;
             }
             if GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 != 0 {
@@ -142,11 +218,304 @@ mod win {
             if GetWindowTextLengthW(hwnd) == 0 || cloaked(hwnd) {
                 return false;
             }
+            if IsIconic(hwnd).as_bool() {
+                return true;
+            }
             let mut r = RECT::default();
             GetWindowRect(hwnd, &mut r).is_ok()
                 && r.right - r.left >= 100
                 && r.bottom - r.top >= 100
         }
+    }
+
+    fn process_name(hwnd: HWND) -> String {
+        use windows::Win32::Foundation::CloseHandle;
+        use windows::Win32::System::Threading::{
+            OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
+            PROCESS_QUERY_LIMITED_INFORMATION,
+        };
+        unsafe {
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            let Ok(handle) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+                return String::new();
+            };
+            let mut buf = [0u16; 1024];
+            let mut size = buf.len() as u32;
+            let ok = QueryFullProcessImageNameW(
+                handle,
+                PROCESS_NAME_WIN32,
+                windows::core::PWSTR(buf.as_mut_ptr()),
+                &mut size,
+            )
+            .is_ok();
+            let _ = CloseHandle(handle);
+            if !ok {
+                return String::new();
+            }
+            let path = String::from_utf16_lossy(&buf[..size as usize]);
+            let file = path.rsplit(['\\', '/']).next().unwrap_or_default();
+            let file = file.to_lowercase();
+            file.strip_suffix(".exe").unwrap_or(&file).to_string()
+        }
+    }
+
+    fn info(hwnd: HWND) -> WindowInfo {
+        WindowInfo {
+            id: hwnd.0 as isize,
+            title: title(hwnd),
+            process: process_name(hwnd),
+            minimized: unsafe { IsIconic(hwnd).as_bool() },
+        }
+    }
+
+    unsafe extern "system" fn collect(hwnd: HWND, data: LPARAM) -> BOOL {
+        let found = unsafe { &mut *(data.0 as *mut Vec<HWND>) };
+        found.push(hwnd);
+        BOOL(1)
+    }
+
+    pub fn list_windows() -> Result<Vec<WindowInfo>> {
+        let me = unsafe { GetCurrentProcessId() };
+        let mut all: Vec<HWND> = Vec::new();
+        unsafe { EnumWindows(Some(collect), LPARAM(&mut all as *mut _ as isize)) }
+            .map_err(|e| NovaError::Tool(format!("no pude ver las ventanas abiertas: {e}")))?;
+        Ok(all
+            .into_iter()
+            .filter(|h| listed(*h, me))
+            .map(info)
+            .collect())
+    }
+
+    pub fn active_window() -> Option<WindowInfo> {
+        target_window().map(info)
+    }
+
+    /// Lo que la ventana dibuja de borde invisible a cada lado (Windows 10 y 11).
+    fn invisible_border(hwnd: HWND) -> RECT {
+        let mut outer = RECT::default();
+        let mut frame = RECT::default();
+        unsafe {
+            if GetWindowRect(hwnd, &mut outer).is_err()
+                || DwmGetWindowAttribute(
+                    hwnd,
+                    DWMWA_EXTENDED_FRAME_BOUNDS,
+                    &mut frame as *mut RECT as *mut _,
+                    std::mem::size_of::<RECT>() as u32,
+                )
+                .is_err()
+            {
+                return RECT::default();
+            }
+        }
+        RECT {
+            left: frame.left - outer.left,
+            top: frame.top - outer.top,
+            right: outer.right - frame.right,
+            bottom: outer.bottom - frame.bottom,
+        }
+    }
+
+    fn work_area(monitor: HMONITOR) -> Result<RECT> {
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        if unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool() {
+            Ok(info.rcWork)
+        } else {
+            Err(NovaError::Tool("no encontré el monitor".into()))
+        }
+    }
+
+    /// Pone la ventana en ese rectángulo visible, contando el borde invisible.
+    fn move_to(hwnd: HWND, area: RECT) -> Result<()> {
+        unsafe {
+            let _ = ShowWindow(hwnd, SW_RESTORE);
+            let b = invisible_border(hwnd);
+            SetWindowPos(
+                hwnd,
+                None,
+                area.left - b.left,
+                area.top - b.top,
+                area.right - area.left + b.left + b.right,
+                area.bottom - area.top + b.top + b.bottom,
+                SWP_NOZORDER | SWP_NOACTIVATE,
+            )
+        }
+        .map_err(|e| NovaError::Tool(format!("no pude mover la ventana: {e}")))
+    }
+
+    unsafe extern "system" fn collect_monitor(
+        monitor: HMONITOR,
+        _dc: HDC,
+        _rect: *mut RECT,
+        data: LPARAM,
+    ) -> BOOL {
+        let found = unsafe { &mut *(data.0 as *mut Vec<HMONITOR>) };
+        found.push(monitor);
+        BOOL(1)
+    }
+
+    fn monitors() -> Vec<HMONITOR> {
+        let mut all: Vec<HMONITOR> = Vec::new();
+        unsafe {
+            let _ = EnumDisplayMonitors(
+                None,
+                None,
+                Some(collect_monitor),
+                LPARAM(&mut all as *mut _ as isize),
+            );
+        }
+        all
+    }
+
+    pub fn place_window(id: isize, placement: Placement) -> Result<()> {
+        let hwnd = HWND(id as *mut _);
+        let me = unsafe { GetCurrentProcessId() };
+        if !unsafe { IsWindow(Some(hwnd)) }.as_bool() || !listed(hwnd, me) {
+            return Err(NovaError::Tool("esa ventana ya no está abierta".into()));
+        }
+        let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
+        match placement {
+            Placement::Maximize => unsafe {
+                let _ = ShowWindow(hwnd, SW_MAXIMIZE);
+            },
+            Placement::Minimize => unsafe {
+                let _ = ShowWindow(hwnd, SW_MINIMIZE);
+                return Ok(());
+            },
+            Placement::Restore => unsafe {
+                let _ = ShowWindow(hwnd, SW_RESTORE);
+            },
+            Placement::LeftHalf | Placement::RightHalf => {
+                let area = work_area(monitor)?;
+                let half = (area.right - area.left) / 2;
+                let target = if placement == Placement::LeftHalf {
+                    RECT {
+                        right: area.left + half,
+                        ..area
+                    }
+                } else {
+                    RECT {
+                        left: area.left + half,
+                        ..area
+                    }
+                };
+                move_to(hwnd, target)?;
+            }
+            Placement::NextMonitor => {
+                let all = monitors();
+                if all.len() < 2 {
+                    return Err(NovaError::Tool("solo veo un monitor conectado".into()));
+                }
+                let index = all.iter().position(|m| *m == monitor).unwrap_or(0);
+                let next = all[(index + 1) % all.len()];
+                let from = work_area(monitor)?;
+                let to = work_area(next)?;
+                let zoomed = unsafe { IsZoomed(hwnd) }.as_bool();
+                let mut r = RECT::default();
+                unsafe {
+                    let _ = ShowWindow(hwnd, SW_RESTORE);
+                    let _ = GetWindowRect(hwnd, &mut r);
+                }
+                // Misma posición y tamaño relativos en el otro monitor.
+                let scale_x = |x: i32| {
+                    to.left
+                        + ((x - from.left) as i64 * (to.right - to.left) as i64
+                            / (from.right - from.left).max(1) as i64)
+                            as i32
+                };
+                let scale_y = |y: i32| {
+                    to.top
+                        + ((y - from.top) as i64 * (to.bottom - to.top) as i64
+                            / (from.bottom - from.top).max(1) as i64)
+                            as i32
+                };
+                let target = RECT {
+                    left: scale_x(r.left),
+                    top: scale_y(r.top),
+                    right: scale_x(r.right),
+                    bottom: scale_y(r.bottom),
+                };
+                unsafe {
+                    SetWindowPos(
+                        hwnd,
+                        None,
+                        target.left,
+                        target.top,
+                        target.right - target.left,
+                        target.bottom - target.top,
+                        SWP_NOZORDER | SWP_NOACTIVATE,
+                    )
+                }
+                .map_err(|e| NovaError::Tool(format!("no pude mover la ventana: {e}")))?;
+                if zoomed {
+                    unsafe {
+                        let _ = ShowWindow(hwnd, SW_MAXIMIZE);
+                    }
+                }
+            }
+        }
+        unsafe {
+            let _ = SetForegroundWindow(hwnd);
+        }
+        Ok(())
+    }
+
+    pub fn type_text(id: isize, text: &str) -> Result<()> {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{
+            SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP,
+            KEYEVENTF_UNICODE, VIRTUAL_KEY,
+        };
+        let hwnd = HWND(id as *mut _);
+        if !unsafe { IsWindow(Some(hwnd)) }.as_bool() {
+            return Err(NovaError::Tool(
+                "la ventana donde ibas a escribir se cerró".into(),
+            ));
+        }
+        if unsafe { GetForegroundWindow() } != hwnd {
+            unsafe {
+                let _ = SetForegroundWindow(hwnd);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(120));
+            if unsafe { GetForegroundWindow() } != hwnd {
+                return Err(NovaError::Tool(
+                    "cambiaste de ventana; vuelve a la que quieres y dicta otra vez".into(),
+                ));
+            }
+        }
+        let key = |unit: u16, up: bool| INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: VIRTUAL_KEY(0),
+                    wScan: unit,
+                    dwFlags: if up {
+                        KEYEVENTF_UNICODE | KEYEVENTF_KEYUP
+                    } else {
+                        KEYEVENTF_UNICODE
+                    },
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
+            },
+        };
+        let inputs: Vec<INPUT> = text
+            .encode_utf16()
+            .flat_map(|u| [key(u, false), key(u, true)])
+            .collect();
+        for part in inputs.chunks(200) {
+            let sent = unsafe { SendInput(part, std::mem::size_of::<INPUT>() as i32) };
+            if sent as usize != part.len() {
+                return Err(NovaError::Tool(
+                    "Windows no me dejó escribir ahí; pasa con las apps abiertas como \
+                     administrador"
+                        .into(),
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// La ventana que usa la persona: la de adelante o, si es NOVA, la que

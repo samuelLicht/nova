@@ -136,6 +136,29 @@ const CLIPBOARD: &[&str] = &[
     "pegal",
     "clipboard",
 ];
+const WINDOWS: &[&str] = &[
+    "ventan",
+    "maximiz",
+    "minimiz",
+    "restaur",
+    "agrand",
+    "izquierd",
+    "derech",
+    "lado",
+    "mitad",
+    "monitor",
+    "pantall",
+    "mueve",
+    "muev",
+    "mover",
+    "pasa",
+    "pasal",
+    "acomod",
+    "orden",
+    "divid",
+    "escritorio",
+    "abiert",
+];
 /// Herramientas que solo leen pero ven algo privado: también esperan que el
 /// usuario las pida.
 const PRIVATE_READS: &[&str] = &["ver_pantalla", "portapapeles_leer"];
@@ -167,6 +190,7 @@ fn triggers(tool: &str) -> Option<Vec<&'static [&'static str]>> {
         "bloquear_pc" => vec![LOCK],
         "brillo" => vec![BRIGHT],
         "portapapeles_leer" | "copiar_texto" => vec![CLIPBOARD],
+        "ventanas" => vec![WINDOWS],
         _ => return None,
     })
 }
@@ -228,6 +252,7 @@ const ACTION_TOOLS: &[&str] = &[
     "bloquear_pc",
     "brillo",
     "copiar_texto",
+    "ventanas",
 ];
 
 /// El texto con el que se revisa el pedido. Si NOVA terminó su respuesta
@@ -426,6 +451,10 @@ mod tests {
         assert!(ok("bloquear_pc", "bloquea el pc"));
         assert!(ok("brillo", "baja el brillo"));
         assert!(ok("brillo", "está muy clara la pantalla"));
+        assert!(ok("ventanas", "maximiza chrome"));
+        assert!(ok("ventanas", "pon word y chrome lado a lado"));
+        assert!(ok("ventanas", "pásalo al otro monitor"));
+        assert!(!ok("ventanas", "qué hora es"));
         assert!(ok("copiar_texto", "cópiame el correo"));
         assert!(ok("portapapeles_leer", "qué opinas de lo que copié"));
     }

@@ -25,8 +25,10 @@ pub fn save_config(
 ) -> CmdResult<Config> {
     config.validate().map_err(|e| e.to_string())?;
     crate::hotkey::parse(&config.voice.hotkey)?;
-    if !config.voice.pause_hotkey.trim().is_empty() {
-        crate::hotkey::parse(&config.voice.pause_hotkey)?;
+    for optional in [&config.voice.pause_hotkey, &config.voice.dictation_hotkey] {
+        if !optional.trim().is_empty() {
+            crate::hotkey::parse(optional)?;
+        }
     }
     let previous = state.config.lock().unwrap().clone();
     config.save(&state.data_dir).map_err(|e| e.to_string())?;
@@ -49,6 +51,7 @@ pub fn save_config(
         crate::voice::refresh_core(&app);
         if previous.voice.hotkey != config.voice.hotkey
             || previous.voice.pause_hotkey != config.voice.pause_hotkey
+            || previous.voice.dictation_hotkey != config.voice.dictation_hotkey
         {
             crate::hotkey::apply(&app)?;
         }

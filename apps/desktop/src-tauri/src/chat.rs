@@ -241,6 +241,7 @@ fn run_turn(
     let embedder_ref = embedder.as_ref().map(|e| e as &dyn Embedder);
     let music = crate::music::player(app);
     let captures_dir = captures_dir(app);
+    let weather = nova_core::briefing::OpenMeteo::new(&config.proactive.weather_city);
     let assist = OllamaAssist::new(
         &config.ai.ollama_url,
         &model,
@@ -266,6 +267,7 @@ fn run_turn(
             user_text: None,
             assist: Some(&assist),
             captures_dir: captures_dir.as_deref(),
+            weather: Some(&weather),
         },
         confirmer: state.chat.confirms.as_ref(),
         settings: TurnSettings {

@@ -151,6 +151,7 @@ pub fn run() {
             smart::routine_save,
             smart::routine_delete,
             smart::routine_run,
+            smart::morning_summary_now,
             smart::rules_list,
             smart::rule_update,
             smart::rule_add_message,

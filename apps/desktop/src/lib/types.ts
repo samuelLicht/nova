@@ -9,6 +9,7 @@ export interface Config {
     passive_listening: boolean;
     wake_phrases: string[];
     wake_strict: boolean;
+    own_wake_detector: boolean;
     tts_engine: "chatterbox" | "kokoro";
     tts_voice: string;
     input_device: string | null;
@@ -21,6 +22,8 @@ export interface Config {
     hotkey: string;
     /** Atajo para pausar o reanudar la escucha; vacío: sin atajo. */
     pause_hotkey: string;
+    /** Atajo para dictar en la ventana que estás usando; vacío: sin atajo. */
+    dictation_hotkey: string;
     /** No escuchar la frase mientras una app de llamadas usa el micrófono. */
     pause_in_calls: boolean;
     call_apps: string[];
@@ -86,6 +89,12 @@ export interface ProactiveConfig {
   max_per_hour: number;
   focus: boolean;
   gaming: boolean;
+  /** Decir el resumen del día la primera vez que usas el PC en la mañana. */
+  morning_summary: boolean;
+  /** Desde qué hora (HH:MM) vale el resumen; hasta el mediodía. */
+  summary_from: string;
+  /** Ciudad para el clima; vacío: sin clima. */
+  weather_city: string;
 }
 
 export interface Memory {

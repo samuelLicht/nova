@@ -62,6 +62,7 @@ export const api = {
   routineRun: (id: number) => invoke<string>("routine_run", { id }),
   onRoutinesChanged: (handler: () => void): Promise<UnlistenFn> => listen("routines-changed", () => handler()),
   rulesList: () => invoke<RuleView[]>("rules_list"),
+  morningSummaryNow: () => invoke<void>("morning_summary_now"),
   ruleUpdate: (id: number, enabled: boolean, params: Record<string, unknown>) =>
     invoke<RuleView>("rule_update", { id, enabled, params }),
   ruleAddMessage: (params: Record<string, unknown>) => invoke<RuleView>("rule_add_message", { params }),

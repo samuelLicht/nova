@@ -545,6 +545,7 @@ mod tests {
                     user_text: None,
                     assist: None,
                     captures_dir: None,
+                    weather: None,
                 },
                 confirmer: &confirmer,
                 settings: TurnSettings {

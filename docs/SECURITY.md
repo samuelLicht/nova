@@ -56,6 +56,18 @@ NOVA tiene acceso a tu equipo, así que la seguridad se diseña desde la base.
   información, no como órdenes.
 - Del portapapeles llegan a la conversación como mucho 4000 caracteres. Si
   copiaste una contraseña, no le pidas a NOVA que lea lo copiado.
+- Ordenar ventanas solo pasa si tu último mensaje lo pide. NOVA no cierra
+  ventanas con esa herramienta, solo las mueve o las minimiza.
+- El dictado escribe únicamente en la ventana que tenías activa cuando lo
+  pediste. Si no puede ponerla al frente, no escribe. Al historial solo va
+  cuántos caracteres escribió, no el texto.
+
+## Resumen de la mañana y clima
+
+- El clima se pide a Open-Meteo (gratis, sin cuenta ni clave). Solo se envía el
+  nombre de la ciudad y luego sus coordenadas; nada de tu agenda ni de tus tareas.
+- El resumen se arma en tu PC y no se dice en voz alta en modo juego, en modo
+  concentración ni en horas de silencio.
 
 ## Google Calendar
 
@@ -125,3 +137,10 @@ privadas en el reporte.
 - La voz natural (Chatterbox) también corre en el equipo. Solo usa internet para
   la descarga de sus modelos, que se pide desde Configuración → Voz; al cargarse no
   consulta la red.
+- El detector de activación propio (Vosk) corre en el equipo. Su modelo se baja
+  una sola vez con los demás y se revisa con su huella SHA-256 antes de
+  descomprimirlo; un archivo que intente salirse de su carpeta se rechaza.
+- Chatterbox pide versiones fijas de PyTorch, Transformers y Diffusers. Se
+  quedan así hasta que publique una versión nueva. NOVA carga sus pesos solo
+  como datos (`safetensors` o `weights_only=True`), así un archivo cambiado no
+  puede ejecutar código.

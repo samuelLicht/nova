@@ -127,6 +127,17 @@ pub trait Host: Send + Sync {
     fn set_clipboard_text(&self, text: &str) -> Result<()> {
         crate::winsys::set_clipboard_text(text)
     }
+    /// Las ventanas abiertas de otras apps, de adelante hacia atrás.
+    fn windows(&self) -> Result<Vec<crate::winsys::WindowInfo>> {
+        crate::winsys::windows()
+    }
+    /// La ventana que el usuario está usando.
+    fn active_window(&self) -> Option<crate::winsys::WindowInfo> {
+        crate::winsys::active_window()
+    }
+    fn place_window(&self, id: isize, placement: crate::winsys::Placement) -> Result<()> {
+        crate::winsys::place_window(id, placement)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -163,6 +174,8 @@ pub struct ToolContext<'a> {
     pub assist: Option<&'a dyn crate::assist::Assist>,
     /// Dónde se guardan las capturas (Imágenes\NOVA\Capturas).
     pub captures_dir: Option<&'a Path>,
+    /// El clima (Open-Meteo) y la ciudad del usuario.
+    pub weather: Option<&'a dyn crate::briefing::WeatherSource>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -426,6 +439,7 @@ impl Default for Toolbox {
                 .chain(crate::actions::ACTION_TOOLS)
                 .chain(crate::smart_tools::SMART_TOOLS)
                 .chain(crate::pc_tools::PC_TOOLS)
+                .chain(crate::briefing::DAY_TOOLS)
                 .collect(),
         }
     }
@@ -519,6 +533,7 @@ impl Toolbox {
             other => crate::actions::execute(other, args, ctx)
                 .or_else(|| crate::smart_tools::execute(other, args, ctx))
                 .or_else(|| crate::pc_tools::execute(other, args, ctx))
+                .or_else(|| crate::briefing::execute(other, args, ctx))
                 .unwrap_or_else(|| {
                     Err(NovaError::Tool(format!("no existe la herramienta {other}")))
                 }),
@@ -541,7 +556,7 @@ fn strip_accents(s: &str) -> String {
         .collect()
 }
 
-const DAYS: [&str; 7] = [
+pub(crate) const DAYS: [&str; 7] = [
     "lunes",
     "martes",
     "miércoles",
@@ -550,7 +565,7 @@ const DAYS: [&str; 7] = [
     "sábado",
     "domingo",
 ];
-const MONTHS: [&str; 12] = [
+pub(crate) const MONTHS: [&str; 12] = [
     "enero",
     "febrero",
     "marzo",
@@ -1076,6 +1091,10 @@ pub mod testing {
         pub locked: Mutex<bool>,
         pub bright: Mutex<u8>,
         pub clipboard: Mutex<String>,
+        pub windows: Vec<crate::winsys::WindowInfo>,
+        /// La ventana activa, por su id.
+        pub active: Option<isize>,
+        pub placed: Mutex<Vec<(isize, crate::winsys::Placement)>>,
     }
 
     impl Host for FakeHost {
@@ -1150,6 +1169,20 @@ pub mod testing {
             *self.clipboard.lock().unwrap() = text.to_string();
             Ok(())
         }
+
+        fn windows(&self) -> Result<Vec<crate::winsys::WindowInfo>> {
+            Ok(self.windows.clone())
+        }
+
+        fn active_window(&self) -> Option<crate::winsys::WindowInfo> {
+            let id = self.active?;
+            self.windows.iter().find(|w| w.id == id).cloned()
+        }
+
+        fn place_window(&self, id: isize, placement: crate::winsys::Placement) -> Result<()> {
+            self.placed.lock().unwrap().push((id, placement));
+            Ok(())
+        }
     }
 }
 
@@ -1171,6 +1204,7 @@ mod tests {
             user_text: None,
             assist: None,
             captures_dir: None,
+            weather: None,
         };
         let clean = tb.validate(tool, &args).unwrap();
         tb.execute(tool, &clean, &ctx)
@@ -1215,6 +1249,7 @@ mod tests {
             user_text: None,
             assist: None,
             captures_dir: None,
+            weather: None,
         };
         let clean = tb.validate("poner_musica", &args).unwrap();
         tb.execute("poner_musica", &clean, &ctx)

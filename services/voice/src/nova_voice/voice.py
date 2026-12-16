@@ -24,8 +24,9 @@ from typing import Any, Protocol
 import numpy as np
 
 from .audio import Microphone, Output
-from .models import ModelStore
+from .models import ModelStore, vosk_installed
 from .natural import installed as natural_installed
+from .spotter import KeywordSpotter
 from .tts import SAMPLE_RATE as TTS_RATE
 from .tts import VOICES, chime, speakable
 from .vad import SAMPLE_RATE, Segmenter, SegmenterConfig
@@ -77,6 +78,8 @@ class Settings:
     follow_up: float = 8.0
     # chatterbox: voz natural en la GPU (con Kokoro de respaldo). kokoro: voz ligera.
     engine: str = "kokoro"
+    # Detector propio (Vosk) antes de Whisper: solo pasa lo que suena a tu frase.
+    own_detector: bool = True
 
     def updated(self, data: dict[str, Any]) -> Settings:
         changes: dict[str, Any] = {}
@@ -88,6 +91,8 @@ class Settings:
             changes["wake_phrases"] = phrases
         if isinstance(data.get("wake_strict"), bool):
             changes["wake_strict"] = data["wake_strict"]
+        if isinstance(data.get("own_detector"), bool):
+            changes["own_detector"] = data["own_detector"]
         if data.get("voice") in VOICES:
             changes["voice"] = data["voice"]
         speed = data.get("speed")
@@ -118,6 +123,7 @@ class Components(Protocol):
     def vad(self) -> Callable[[np.ndarray], float]: ...
     def transcriber(self, model: str, prefer_gpu: bool) -> SpeechToText: ...
     def speaker(self, engine: str) -> TextToSpeech: ...
+    def spotter(self, phrases: list[str]) -> KeywordSpotter | None: ...
     def devices(self) -> dict[str, list[str]]: ...
 
 
@@ -163,6 +169,17 @@ class RealComponents:
 
         return NaturalSpeaker(self.store.natural_dir(), kokoro, self.store.has_natural())
 
+    def spotter(self, phrases: list[str]) -> KeywordSpotter | None:
+        if not vosk_installed() or not self.store.has_vosk():
+            return None
+        from .spotter import VoskSpotter
+
+        try:
+            return VoskSpotter(self.store.vosk_dir(), phrases)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("sin detector propio, sigo con Whisper: %s", exc)
+            return None
+
     def devices(self) -> dict[str, list[str]]:
         from .audio import list_devices
 
@@ -198,6 +215,8 @@ class VoiceEngine:
         self._mic: Microphone | None = None
         self._wake_stt: SpeechToText | None = None
         self._stt: SpeechToText | None = None
+        # None: aún no se cargó; False: no hay detector propio (se usa Whisper).
+        self._spotter: KeywordSpotter | bool | None = None
         self._tts: TextToSpeech | None = None
         self._tts_lock = threading.Lock()
         self._speak_jobs: list[_SpeakJob] = []
@@ -241,6 +260,11 @@ class VoiceEngine:
                 self.settings.wake_model,
                 self.settings.stt_model,
             )
+            if (old.wake_phrases, old.own_detector) != (
+                self.settings.wake_phrases,
+                self.settings.own_detector,
+            ):
+                self._spotter = None
             engine_changed = old.engine != self.settings.engine
             if engine_changed or self._tts is None:
                 self._reset_speaker()
@@ -355,7 +379,9 @@ class VoiceEngine:
             return {"type": "devices", "inputs": [], "outputs": [], "error": str(exc)}
 
     def models_status(self) -> Event:
-        status = self.c.store.status(self._whisper_models(), natural=self._wants_natural())
+        status = self.c.store.status(
+            self._whisper_models(), natural=self._wants_natural(), spotter=self._wants_spotter()
+        )
         return {
             "type": "models",
             **status,
@@ -376,6 +402,23 @@ class VoiceEngine:
         self._synth.shutdown(wait=False, cancel_futures=True)
 
     # ---------- modelos ----------
+
+    def _wants_spotter(self) -> bool:
+        return self.settings.own_detector and vosk_installed()
+
+    def _current_spotter(self) -> KeywordSpotter | None:
+        """El detector propio, cargado la primera vez que hace falta."""
+        with self._lock:
+            if self._spotter is None:
+                found = (
+                    self.c.spotter(self.settings.wake_phrases)
+                    if self.settings.own_detector
+                    else None
+                )
+                self._spotter = found if found is not None else False
+                log.info("detector propio: %s", "activo" if found else "no, solo Whisper")
+            spotter = self._spotter
+        return spotter if spotter is not False else None
 
     def _wants_natural(self) -> bool:
         return self.settings.engine == "chatterbox" and natural_installed()
@@ -448,6 +491,10 @@ class VoiceEngine:
             self.c.store.download_kokoro(progress)
             if self._wants_natural():
                 self.c.store.download_natural(progress)
+            if self._wants_spotter():
+                self.c.store.download_vosk(progress)
+                with self._lock:
+                    self._spotter = None
             self._reset_speaker()
             self.emit({**self.models_status(), "type": "models"})
             if self.settings.passive:
@@ -566,6 +613,9 @@ class VoiceEngine:
         assert self._wake_stt is not None and self._stt is not None
         head_len = int(WAKE_HEAD_SECONDS * SAMPLE_RATE)
         head = audio[:head_len]
+        spotter = self._current_spotter()
+        if spotter is not None and not spotter.hears(head):
+            return
         heard = self._wake_stt.transcribe(head, beam_size=WAKE_BEAM, prompt=self._prompt())
         if self.settings.wake_strict and looks_like_media(heard):
             return

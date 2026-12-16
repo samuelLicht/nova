@@ -653,6 +653,7 @@ mod tests {
             user_text: None,
             assist: None,
             captures_dir: None,
+            weather: None,
         };
         let args = tb.validate(tool, &args).unwrap();
         tb.execute(tool, &args, &ctx)
@@ -721,6 +722,7 @@ mod tests {
             user_text: None,
             assist: None,
             captures_dir: None,
+            weather: None,
         };
         let tb = Toolbox::default();
         assert_eq!(

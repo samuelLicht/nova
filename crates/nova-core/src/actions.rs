@@ -1314,6 +1314,7 @@ mod tests {
             user_text: None,
             assist: None,
             captures_dir: None,
+            weather: None,
         };
         let clean = tb.validate(tool, &args).unwrap();
         tb.execute(tool, &clean, &ctx)

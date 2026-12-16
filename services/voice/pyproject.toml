@@ -13,6 +13,8 @@ dependencies = [
     "faster-whisper>=1.2.1",
     "kokoro-onnx>=0.6.1",
     "sounddevice>=0.5.3",
+    # Detector propio de la frase de activación (Apache 2.0).
+    "vosk>=0.3.45 ; sys_platform == 'win32' or (sys_platform == 'linux' and platform_machine == 'x86_64')",
 ]
 
 [project.optional-dependencies]
@@ -58,3 +60,8 @@ ignore = ["S101"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S105", "S106"]
+
+[tool.uv]
+# Chatterbox pide Gradio solo para sus demos web; NOVA nunca lo carga. Sin él
+# no se arrastran versiones viejas de FastAPI y Starlette con fallos conocidos.
+override-dependencies = ["gradio ; sys_platform == 'never'"]

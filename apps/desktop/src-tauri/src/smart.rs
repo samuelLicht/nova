@@ -8,7 +8,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
 use chrono::{DateTime, FixedOffset, Timelike};
-use nova_core::config::Config;
+use nova_core::briefing::{self, OpenMeteo, WeatherSource};
+use nova_core::config::{parse_clock, Config};
 use nova_core::llm::{has_model, Ollama};
 use nova_core::memory::{Memories, Memory, KINDS};
 use nova_core::proactive::{self, Intervention, Outcome, Proactive, Situation};
@@ -25,6 +26,11 @@ type CmdResult<T> = Result<T, String>;
 /// Vueltas del hilo (una cada ~15 s).
 static TICKS: AtomicU64 = AtomicU64::new(0);
 static INDEXING: AtomicBool = AtomicBool::new(false);
+static BRIEFING: AtomicBool = AtomicBool::new(false);
+/// Día del último resumen de la mañana, en la base.
+const BRIEFING_KEY: &str = "resumen_manana";
+/// Segundos sin tocar el PC que aún cuentan como «lo estás usando».
+const ACTIVE_IDLE_SECS: u64 = 120;
 /// Indexa recuerdos cada 4 vueltas (~1 minuto) y limpia el historial cada ~6 h.
 const INDEX_EVERY: u64 = 4;
 const PRUNE_EVERY: u64 = 1440;
@@ -53,6 +59,7 @@ pub fn tick(app: &AppHandle) {
         crate::gaming::check(app);
     }
     run_due_routines(app, &state, &config, now);
+    morning_summary(app, &state, &config, now);
     if let Err(e) = proactive_tick(app, &state, &config, now) {
         log::warn!("no pude revisar las reglas de iniciativa: {e}");
     }
@@ -61,6 +68,69 @@ pub fn tick(app: &AppHandle) {
     }
     if n.is_multiple_of(PRUNE_EVERY) {
         let _ = Proactive::new(&state.db, *now.offset()).prune(now);
+    }
+}
+
+/// La primera vez que usas el PC en la mañana, NOVA te cuenta el día: agenda,
+/// recordatorios, tareas y clima. Una vez al día, desde la hora elegida
+/// hasta el mediodía.
+fn morning_summary(app: &AppHandle, state: &AppState, config: &Config, now: DateTime<FixedOffset>) {
+    let p = &config.proactive;
+    if !p.morning_summary || p.level == "apagada" {
+        return;
+    }
+    let minute = now.hour() * 60 + now.minute();
+    let from = parse_clock(&p.summary_from).unwrap_or(6 * 60);
+    if minute < from || minute >= 12 * 60 || config.agenda.is_quiet(minute) {
+        return;
+    }
+    let today = now.date_naive().to_string();
+    if state.db.kv_get(BRIEFING_KEY).ok().flatten().as_deref() == Some(today.as_str()) {
+        return;
+    }
+    // Solo si estás frente al PC; si no, espera a que vuelvas.
+    if nova_core::presence::idle_seconds().is_some_and(|idle| idle > ACTIVE_IDLE_SECS) {
+        return;
+    }
+    // Se marca antes: si algo falla no se repite cada 15 segundos.
+    if let Err(e) = state.db.kv_set(BRIEFING_KEY, Some(&today)) {
+        log::warn!("no pude guardar el resumen de la mañana: {e}");
+        return;
+    }
+    speak_summary(app, config, now);
+}
+
+/// Arma el resumen (con el clima, que tarda un poco) en otro hilo y lo dice.
+fn speak_summary(app: &AppHandle, config: &Config, now: DateTime<FixedOffset>) {
+    if BRIEFING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let app = app.clone();
+    let config = config.clone();
+    let spawned = std::thread::Builder::new()
+        .name("nova-resumen".into())
+        .spawn(move || {
+            let state = app.state::<AppState>();
+            let source = OpenMeteo::new(&config.proactive.weather_city);
+            let weather = if source.home().is_empty() {
+                None
+            } else {
+                source
+                    .today(source.home())
+                    .map_err(|e| log::warn!("resumen sin clima: {e}"))
+                    .ok()
+            };
+            match briefing::compose(&state.db, now, &nickname(&config), weather.as_ref()) {
+                Ok(text) => {
+                    let speak = !crate::gaming::is_on(&app) && !config.proactive.focus;
+                    crate::agenda::notify(&app, "Resumen del día", &text, speak, "resumen");
+                }
+                Err(e) => log::warn!("no pude armar el resumen de la mañana: {e}"),
+            }
+            BRIEFING.store(false, Ordering::Release);
+        });
+    if spawned.is_err() {
+        BRIEFING.store(false, Ordering::Release);
     }
 }
 
@@ -107,6 +177,7 @@ fn run_routine(app: &AppHandle, state: &AppState, routine: &Routine) -> CmdResul
         .map(|d| d.join("NOVA").join("Notas"));
     let music = crate::music::player(app);
     let captures_dir = crate::chat::captures_dir(app);
+    let weather = OpenMeteo::new(&config.proactive.weather_city);
     let ctx = ToolContext {
         allowed_folders: &config.permissions.allowed_folders,
         host: host.as_ref(),
@@ -119,6 +190,7 @@ fn run_routine(app: &AppHandle, state: &AppState, routine: &Routine) -> CmdResul
         user_text: None,
         assist: None,
         captures_dir: captures_dir.as_deref(),
+        weather: Some(&weather),
     };
     let results = routines::run(routine, &Toolbox::default(), &ctx);
     let summary = routines::summary(&routine.name, &results);
@@ -192,6 +264,13 @@ fn proactive_tick(
     }
     let _ = app.emit("proactive-changed", ());
     Ok(())
+}
+
+/// «Probar ahora» en Automatizaciones.
+#[tauri::command]
+pub fn morning_summary_now(app: AppHandle, state: State<'_, AppState>) {
+    let config = state.config.lock().unwrap().clone();
+    speak_summary(&app, &config, now());
 }
 
 // ---------- Memoria ----------

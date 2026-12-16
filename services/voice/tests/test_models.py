@@ -72,3 +72,37 @@ def test_download_checks_size_and_hash(
     assert not voices.with_suffix(".bin.part").exists()
     assert seen[-1][0] == "v.bin"
     assert ("m.onnx", len(good), len(good)) in seen
+
+
+def test_spotter_model_is_counted_only_when_wanted(tmp_path: Path) -> None:
+    store = ModelStore(tmp_path)
+    assert store.status([], spotter=False)["spotter"] is False
+    off = store.status([], spotter=False)["missing_mb"]
+    on = store.status([], spotter=True)["missing_mb"]
+    assert on >= off
+    d = store.vosk_dir()
+    (d / "am").mkdir(parents=True)
+    (d / "conf").mkdir()
+    (d / "am" / "final.mdl").write_bytes(b"x")
+    (d / "conf" / "model.conf").write_text("--sample-frequency=16000")
+    assert store.has_vosk()
+    assert store.status([], spotter=True)["spotter"] is True
+
+
+def test_model_zip_is_unpacked_safely(tmp_path: Path) -> None:
+    import zipfile
+
+    good = tmp_path / "bueno.zip"
+    with zipfile.ZipFile(good, "w") as zf:
+        zf.writestr("modelo/am/final.mdl", "x")
+        zf.writestr("modelo/conf/model.conf", "y")
+    models._extract(good, tmp_path, "modelo")
+    assert (tmp_path / "modelo" / "am" / "final.mdl").read_text() == "x"
+    assert not (tmp_path / "modelo.tmp").exists()
+
+    evil = tmp_path / "malo.zip"
+    with zipfile.ZipFile(evil, "w") as zf:
+        zf.writestr("../fuera.txt", "no")
+    with pytest.raises(RuntimeError, match="rutas raras"):
+        models._extract(evil, tmp_path / "sub", "modelo")
+    assert not (tmp_path / "fuera.txt").exists()

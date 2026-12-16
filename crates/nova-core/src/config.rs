@@ -88,6 +88,9 @@ pub struct VoiceConfig {
     /// Activación estricta: la frase tiene que abrir lo que se dijo y sonar
     /// clara, y se ignora lo que Whisper marca como música o video.
     pub wake_strict: bool,
+    /// Detector propio: un modelo pequeño y local (Vosk) revisa primero si
+    /// sonó la frase, y solo entonces se despierta Whisper.
+    pub own_wake_detector: bool,
     /// «chatterbox» (voz natural en la GPU) o «kokoro» (voz ligera).
     pub tts_engine: String,
     pub tts_voice: String,
@@ -106,6 +109,9 @@ pub struct VoiceConfig {
     /// Atajo global para pausar o reanudar la escucha de la frase de
     /// activación. Vacío: sin atajo.
     pub pause_hotkey: String,
+    /// Atajo global para dictar: lo que digas se escribe en la ventana que
+    /// estás usando. Vacío: sin atajo.
+    pub dictation_hotkey: String,
     /// No escuchar la frase de activación mientras una app de llamadas usa
     /// el micrófono, para no despertarse con las voces de la llamada.
     pub pause_in_calls: bool,
@@ -144,6 +150,7 @@ impl Default for VoiceConfig {
             passive_listening: true,
             wake_phrases: vec![DEFAULT_WAKE_PHRASE.into()],
             wake_strict: true,
+            own_wake_detector: true,
             tts_engine: "kokoro".into(),
             tts_voice: "ef_dora".into(),
             tts_speed: 1.0,
@@ -154,6 +161,7 @@ impl Default for VoiceConfig {
             conversation_secs: 8,
             hotkey: "Ctrl+Shift+Space".into(),
             pause_hotkey: "Ctrl+Alt+N".into(),
+            dictation_hotkey: "Ctrl+Alt+D".into(),
             pause_in_calls: true,
             call_apps: crate::calls::DEFAULT_CALL_APPS
                 .iter()
@@ -276,6 +284,12 @@ pub struct ProactiveConfig {
     pub focus: bool,
     /// Modo juego puesto a mano: solo lo de prioridad alta y sin voz.
     pub gaming: bool,
+    /// Decir el resumen del día la primera vez que usas el PC en la mañana.
+    pub morning_summary: bool,
+    /// Desde qué hora ("HH:MM") vale el resumen de la mañana; hasta el mediodía.
+    pub summary_from: String,
+    /// Ciudad para el clima. Vacío: sin clima.
+    pub weather_city: String,
 }
 
 impl Default for ProactiveConfig {
@@ -285,6 +299,9 @@ impl Default for ProactiveConfig {
             max_per_hour: 3,
             focus: false,
             gaming: false,
+            morning_summary: true,
+            summary_from: "06:00".into(),
+            weather_city: "Tunja".into(),
         }
     }
 }
@@ -460,6 +477,32 @@ impl Config {
                 "el atajo para pausar tiene que ser distinto al de hablar".into(),
             ));
         }
+        match parse_clock(&self.proactive.summary_from) {
+            Some(m) if m < 12 * 60 => {}
+            _ => {
+                return Err(NovaError::Config(
+                    "la hora del resumen de la mañana debe ser antes del mediodía (HH:MM)".into(),
+                ))
+            }
+        }
+        if self.proactive.weather_city.chars().count() > 80 {
+            return Err(NovaError::Config(
+                "el nombre de la ciudad es muy largo".into(),
+            ));
+        }
+        let dictation = self.voice.dictation_hotkey.trim();
+        if dictation.len() > 40 {
+            return Err(NovaError::Config(
+                "el atajo para dictar no es válido".into(),
+            ));
+        }
+        if !dictation.is_empty()
+            && (dictation.eq_ignore_ascii_case(hotkey) || dictation.eq_ignore_ascii_case(pause))
+        {
+            return Err(NovaError::Config(
+                "el atajo para dictar tiene que ser distinto a los otros".into(),
+            ));
+        }
         for folder in &self.permissions.allowed_folders {
             if !folder.is_absolute() {
                 return Err(NovaError::Config(format!(
@@ -567,6 +610,7 @@ mod tests {
         assert_eq!(config.user.timezone, "America/Bogota");
         assert_eq!(config.voice.wake_phrases, vec!["activación nova"]);
         assert!(config.voice.wake_strict);
+        assert!(config.voice.own_wake_detector);
         assert!(config.voice.pause_in_calls);
         assert!(config.voice.call_apps.iter().any(|a| a == "discord"));
     }

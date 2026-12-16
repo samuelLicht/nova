@@ -45,6 +45,7 @@ export function Automations() {
   const [editing, setEditing] = useState<number | null>(null);
   const [routine, setRoutine] = useState(emptyRoutine);
   const [game, setGame] = useState("");
+  const [city, setCity] = useState<string | null>(null);
   const gaming = useGaming();
 
   const reload = useCallback(async () => {
@@ -189,6 +190,60 @@ export function Automations() {
               }}
             />
           </label>
+        </Panel>
+      )}
+
+      {config && (
+        <Panel
+          title="Resumen de la mañana"
+          action={
+            <button
+              type="button"
+              className={buttonClass}
+              onClick={() => void run(() => api.morningSummaryNow(), "Te lo cuento en un momento.")}
+            >
+              <Play size={14} aria-hidden /> Probar ahora
+            </button>
+          }
+        >
+          <p className="mb-2 text-sm text-fg-2">
+            La primera vez que usas el PC en la mañana te cuento tu agenda, recordatorios, tareas del día y el clima. Una
+            vez al día, hasta el mediodía.
+          </p>
+          <Toggle
+            label="Resumen hablado"
+            checked={config.proactive.morning_summary}
+            onChange={(v) => setProactive({ morning_summary: v })}
+          />
+          <div className="mt-3 grid grid-cols-2 gap-3">
+            <label className="text-sm">
+              <span className="mb-1.5 block text-fg-2">Desde las</span>
+              <input
+                type="time"
+                max="11:59"
+                className={inputClass}
+                value={config.proactive.summary_from}
+                onChange={(e) => {
+                  if (e.target.value && e.target.value < "12:00") setProactive({ summary_from: e.target.value });
+                }}
+              />
+            </label>
+            <label className="text-sm">
+              <span className="mb-1.5 block text-fg-2">Ciudad para el clima</span>
+              <input
+                className={inputClass}
+                maxLength={80}
+                placeholder="Vacío: sin clima"
+                value={city ?? config.proactive.weather_city}
+                onChange={(e) => setCity(e.target.value)}
+                onBlur={() => {
+                  if (city !== null && city !== config.proactive.weather_city) setProactive({ weather_city: city.trim() });
+                  setCity(null);
+                }}
+              />
+            </label>
+          </div>
+          <p className="mt-2 text-xs text-fg-3">El clima viene de Open-Meteo, gratis y sin cuenta: solo se envía el nombre de la ciudad.</p>
         </Panel>
       )}
 

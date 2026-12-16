@@ -80,6 +80,20 @@ class FakeSpeaker:
         return np.zeros(2400, dtype=np.float32)
 
 
+class FakeSpotter:
+    """Oye la frase solo en los niveles de `hits`."""
+
+    def __init__(self, hits: set[float]) -> None:
+        self.hits = hits
+        self.calls: list[float] = []
+        self.phrases: list[str] = []
+
+    def hears(self, audio: np.ndarray) -> bool:
+        level = round(float(audio.max()), 2)
+        self.calls.append(level)
+        return level in self.hits
+
+
 class ReadyStore(ModelStore):
     def __init__(self, root: Path, ready: bool = True) -> None:
         super().__init__(root)
@@ -89,6 +103,9 @@ class ReadyStore(ModelStore):
         return self.ready
 
     def has_whisper(self, name: str) -> bool:
+        return self.ready
+
+    def has_vosk(self) -> bool:
         return self.ready
 
 
@@ -101,8 +118,10 @@ class FakeComponents:
         stt: dict[float, str] | None = None,
         ready: bool = True,
         hold: float = 0.0,
+        spotter: FakeSpotter | None = None,
     ) -> None:
         self.store = ReadyStore(root, ready)
+        self.spot = spotter
         self.mic = FakeMic(frames or [])
         self.wake = FakeStt(wake or {}, device="cpu")
         self.stt = FakeStt(stt or {})
@@ -124,6 +143,11 @@ class FakeComponents:
     def speaker(self, engine: str = "kokoro") -> FakeSpeaker:
         self.engine = engine
         return self.tts
+
+    def spotter(self, phrases: list[str]) -> FakeSpotter | None:
+        if self.spot is not None:
+            self.spot.phrases = phrases
+        return self.spot
 
     def devices(self) -> dict[str, list[str]]:
         return {"inputs": ["Micrófono de los audífonos"], "outputs": ["Audífonos"]}

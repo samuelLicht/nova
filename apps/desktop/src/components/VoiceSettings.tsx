@@ -253,6 +253,16 @@ export function VoiceSettings({ draft, update }: { draft: Config; update: (fn: (
           />
         </label>
         <label className="text-sm">
+          <span className="mb-1.5 block text-fg-2">Atajo para dictar donde estás escribiendo</span>
+          <input
+            className={`${inputClass} font-mono`}
+            value={v.dictation_hotkey}
+            maxLength={40}
+            placeholder="Ctrl+Alt+D (vacío: sin atajo)"
+            onChange={(e) => update((c) => (c.voice.dictation_hotkey = e.target.value))}
+          />
+        </label>
+        <label className="text-sm">
           <span className="mb-1.5 block text-fg-2">Modelo para entenderte</span>
           <select className={inputClass} value={v.stt_model} onChange={(e) => update((c) => (c.voice.stt_model = e.target.value))}>
             {STT_MODELS.map((m) => (

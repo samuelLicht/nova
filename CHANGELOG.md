@@ -19,6 +19,18 @@ proyecto usa [versionado semántico](https://semver.org/lang/es/).
 - Leer y resumir documentos de tus carpetas permitidas: PDF, Word (.docx),
   PowerPoint (.pptx) y archivos de texto o código. Los largos se resumen por
   partes.
+- Ordenar ventanas por voz o chat: maximizar, minimizar, restaurar, mandar a
+  la mitad izquierda o derecha, pasar al otro monitor, poner dos apps lado a
+  lado o minimizar todo.
+- Dictar en cualquier app: con Ctrl+Alt+D (se cambia en Configuración → Voz) o
+  diciendo «dicta …», NOVA escribe lo que dices en la ventana donde estabas.
+- Resumen hablado de la mañana: la primera vez que usas el PC después de las 6
+  (hasta el mediodía) NOVA te dice la fecha, lo que tienes en la agenda,
+  recordatorios, tareas que vencen y el clima de tu ciudad. Se ajusta o se
+  prueba en Automatizaciones. El clima viene de Open-Meteo, gratis y sin cuenta.
+- Detector de activación propio: un modelo pequeño de Vosk corre en tu PC y
+  revisa primero si sonó la frase; solo entonces se despierta Whisper. Se apaga
+  en Configuración → Voz.
 
 - Estructura del proyecto: workspace de Cargo, workspace de pnpm y servicio Python.
 - `nova-core`: configuración TOML con validación y guardado atómico, base SQLite
@@ -114,6 +126,9 @@ proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
 ### Cambiado
 
+- Motor de voz: dependencias al día. FastAPI y Starlette pasan a versiones sin
+  fallos conocidos y ya no se instala Gradio, que Chatterbox solo usa en sus
+  demos.
 - La frase de activación de fábrica ahora es «Activación Nova»: «Hey Nova» salía
   sola en TikTok y videos. Si seguías con las frases de fábrica, cambian solas;
   si pusiste las tuyas, se quedan. En modo estricto Whisper ya no recibe la frase

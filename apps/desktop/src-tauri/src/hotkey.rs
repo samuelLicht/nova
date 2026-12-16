@@ -1,4 +1,4 @@
-//! Atajos globales: hablarle a NOVA y pausar la escucha. Funcionan aunque
+//! Atajos globales: hablarle a NOVA, dictar y pausar la escucha. Funcionan aunque
 //! NOVA esté en segundo plano.
 //!
 //! Usa RegisterHotKey de Windows por medio del plugin: no lee el teclado ni
@@ -8,6 +8,8 @@ use tauri::plugin::TauriPlugin;
 use tauri::{AppHandle, Manager, Runtime, Wry};
 use tauri_plugin_global_shortcut::{Builder, GlobalShortcutExt, Shortcut, ShortcutState};
 
+use nova_core::config::VoiceConfig;
+
 use crate::state::AppState;
 
 pub fn plugin() -> TauriPlugin<Wry> {
@@ -16,8 +18,13 @@ pub fn plugin() -> TauriPlugin<Wry> {
             if event.state != ShortcutState::Pressed {
                 return;
             }
-            if pause_shortcut(app).is_some_and(|p| p.id() == shortcut.id()) {
+            let is = |pick: fn(&VoiceConfig) -> &String| {
+                configured(app, pick).is_some_and(|s| s.id() == shortcut.id())
+            };
+            if is(|v| &v.pause_hotkey) {
                 crate::listening::toggle_manual(app);
+            } else if is(|v| &v.dictation_hotkey) {
+                crate::voice::dictate(app);
             } else {
                 crate::voice::toggle(app);
             }
@@ -37,16 +44,12 @@ pub fn parse(text: &str) -> Result<Shortcut, String> {
     Ok(shortcut)
 }
 
-/// El atajo para pausar la escucha, si hay uno válido.
-fn pause_shortcut<R: Runtime>(app: &AppHandle<R>) -> Option<Shortcut> {
-    let text = app
-        .state::<AppState>()
-        .config
-        .lock()
-        .unwrap()
-        .voice
-        .pause_hotkey
-        .clone();
+/// Un atajo opcional de la configuración, si hay uno válido.
+fn configured<R: Runtime>(
+    app: &AppHandle<R>,
+    pick: fn(&VoiceConfig) -> &String,
+) -> Option<Shortcut> {
+    let text = pick(&app.state::<AppState>().config.lock().unwrap().voice).clone();
     if text.trim().is_empty() {
         return None;
     }
@@ -54,20 +57,21 @@ fn pause_shortcut<R: Runtime>(app: &AppHandle<R>) -> Option<Shortcut> {
 }
 
 /// Registra los atajos guardados en la configuración, reemplazando los
-/// anteriores. Si uno no se puede, el otro igual queda.
+/// anteriores. Si uno no se puede, los otros igual quedan.
 pub fn apply<R: Runtime>(app: &AppHandle<R>) -> Result<(), String> {
-    let (talk, pause) = {
+    let (talk, pause, dictation) = {
         let state = app.state::<AppState>();
         let config = state.config.lock().unwrap();
         (
             config.voice.hotkey.clone(),
             config.voice.pause_hotkey.clone(),
+            config.voice.dictation_hotkey.clone(),
         )
     };
     let shortcuts = app.global_shortcut();
     let _ = shortcuts.unregister_all();
     let mut errors = Vec::new();
-    for text in [talk, pause] {
+    for text in [talk, pause, dictation] {
         if text.trim().is_empty() {
             continue;
         }
