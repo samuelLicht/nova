@@ -515,6 +515,9 @@ mod tests {
             notes_dir: None,
             embedder: None,
             music: None,
+            user_text: None,
+            assist: None,
+            captures_dir: None,
         };
         let routine = Routine {
             id: 1,

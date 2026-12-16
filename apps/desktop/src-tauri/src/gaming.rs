@@ -94,7 +94,11 @@ fn on_change(app: &AppHandle, found: Option<String>) {
     if found.is_some() && config.gaming.free_gpu {
         let model = crate::chat::chosen_model(&state, &config);
         let ollama = Ollama::new(&config.ai.ollama_url);
-        for m in [model.as_str(), config.ai.embed_model.trim()] {
+        for m in [
+            model.as_str(),
+            config.ai.embed_model.trim(),
+            config.ai.vision_model.trim(),
+        ] {
             if !m.is_empty() {
                 if let Err(e) = ollama.unload(m) {
                     log::debug!("no pude soltar {m}: {e}");

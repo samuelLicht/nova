@@ -10,6 +10,15 @@ proyecto usa [versionado semántico](https://semver.org/lang/es/).
 - Configuración → Actualizaciones: «Buscar actualización» revisa tu repo en
   GitHub y «Actualizar» baja los cambios a tu carpeta, compila la versión nueva
   y abre el instalador. Todo queda privado, en tu PC.
+- NOVA mira tu pantalla cuando se lo pides («¿qué ves?», «¿qué dice este
+  error?») con el modelo local. En Configuración → «Modelo para ver la
+  pantalla» puedes elegir otro si el de la conversación no ve imágenes.
+- Más control del PC: guardar capturas en Imágenes\NOVA\Capturas, bloquear la
+  sesión, subir o bajar el brillo del monitor (DDC/CI) y leer o copiar texto
+  del portapapeles.
+- Leer y resumir documentos de tus carpetas permitidas: PDF, Word (.docx),
+  PowerPoint (.pptx) y archivos de texto o código. Los largos se resumen por
+  partes.
 
 - Estructura del proyecto: workspace de Cargo, workspace de pnpm y servicio Python.
 - `nova-core`: configuración TOML con validación y guardado atómico, base SQLite
@@ -125,6 +134,10 @@ proyecto usa [versionado semántico](https://semver.org/lang/es/).
   algo es de pago.
 
 ### Corregido
+
+- Agenda: el modelo copiaba la fecha de ejemplo de la herramienta y «hoy a la
+  1:30» quedaba para otro día. Ahora pasa la fecha con tus palabras y, si manda
+  una fecha exacta que no dijiste, NOVA se la devuelve para que la corrija.
 
 - Windows: los enlaces y carpetas se abren con el programa predeterminado del
   sistema y no con explorer.exe, que cortaba las direcciones largas (como la de

@@ -105,6 +105,28 @@ pub trait Host: Send + Sync {
             "las teclas multimedia solo funcionan en Windows".into(),
         ))
     }
+    /// Captura la ventana que estás usando o, con `whole`, la pantalla entera.
+    fn capture(&self, whole: bool) -> Result<crate::screen::Capture> {
+        crate::winsys::capture(whole)
+    }
+    /// Bloquea la sesión de Windows.
+    fn lock(&self) -> Result<()> {
+        crate::winsys::lock()
+    }
+    /// Brillo del monitor, de 0 a 100.
+    fn brightness(&self) -> Result<u8> {
+        crate::winsys::brightness()
+    }
+    /// Cambia el brillo y devuelve el que quedó.
+    fn set_brightness(&self, level: u8) -> Result<u8> {
+        crate::winsys::set_brightness(level)
+    }
+    fn clipboard_text(&self) -> Result<String> {
+        crate::winsys::clipboard_text()
+    }
+    fn set_clipboard_text(&self, text: &str) -> Result<()> {
+        crate::winsys::set_clipboard_text(text)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -122,6 +144,7 @@ pub struct Volume {
     pub muted: bool,
 }
 
+#[derive(Clone, Copy)]
 pub struct ToolContext<'a> {
     pub allowed_folders: &'a [PathBuf],
     pub host: &'a dyn Host,
@@ -133,6 +156,13 @@ pub struct ToolContext<'a> {
     pub embedder: Option<&'a dyn crate::memory::Embedder>,
     /// Spotify conectado, para poner música. Sin él solo se abre la búsqueda.
     pub music: Option<&'a dyn crate::spotify::MusicPlayer>,
+    /// Lo que pidió el usuario en este turno, para revisar fechas. `None` en
+    /// rutinas y pruebas.
+    pub user_text: Option<&'a str>,
+    /// El modelo local para mirar la pantalla y leer documentos largos.
+    pub assist: Option<&'a dyn crate::assist::Assist>,
+    /// Dónde se guardan las capturas (Imágenes\NOVA\Capturas).
+    pub captures_dir: Option<&'a Path>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -395,6 +425,7 @@ impl Default for Toolbox {
                 .iter()
                 .chain(crate::actions::ACTION_TOOLS)
                 .chain(crate::smart_tools::SMART_TOOLS)
+                .chain(crate::pc_tools::PC_TOOLS)
                 .collect(),
         }
     }
@@ -487,6 +518,7 @@ impl Toolbox {
             "volumen" => volumen(text("accion"), args.get("nivel"), ctx),
             other => crate::actions::execute(other, args, ctx)
                 .or_else(|| crate::smart_tools::execute(other, args, ctx))
+                .or_else(|| crate::pc_tools::execute(other, args, ctx))
                 .unwrap_or_else(|| {
                     Err(NovaError::Tool(format!("no existe la herramienta {other}")))
                 }),
@@ -1037,6 +1069,13 @@ pub mod testing {
         pub running: Vec<&'static str>,
         pub volume: Mutex<Option<Volume>>,
         pub media: Mutex<Vec<MediaKey>>,
+        /// Lo que devuelve una captura; `None` falla como fuera de Windows.
+        pub screen: Option<crate::screen::Capture>,
+        /// Cada captura pedida: `true` si fue la pantalla entera.
+        pub captured: Mutex<Vec<bool>>,
+        pub locked: Mutex<bool>,
+        pub bright: Mutex<u8>,
+        pub clipboard: Mutex<String>,
     }
 
     impl Host for FakeHost {
@@ -1081,6 +1120,36 @@ pub mod testing {
             self.media.lock().unwrap().push(key);
             Ok(())
         }
+
+        fn capture(&self, whole: bool) -> Result<crate::screen::Capture> {
+            self.captured.lock().unwrap().push(whole);
+            self.screen
+                .clone()
+                .ok_or_else(|| NovaError::Tool("esto solo funciona en Windows".into()))
+        }
+
+        fn lock(&self) -> Result<()> {
+            *self.locked.lock().unwrap() = true;
+            Ok(())
+        }
+
+        fn brightness(&self) -> Result<u8> {
+            Ok(*self.bright.lock().unwrap())
+        }
+
+        fn set_brightness(&self, level: u8) -> Result<u8> {
+            *self.bright.lock().unwrap() = level.min(100);
+            Ok(level.min(100))
+        }
+
+        fn clipboard_text(&self) -> Result<String> {
+            Ok(self.clipboard.lock().unwrap().clone())
+        }
+
+        fn set_clipboard_text(&self, text: &str) -> Result<()> {
+            *self.clipboard.lock().unwrap() = text.to_string();
+            Ok(())
+        }
     }
 }
 
@@ -1099,6 +1168,9 @@ mod tests {
             notes_dir: None,
             embedder: None,
             music: None,
+            user_text: None,
+            assist: None,
+            captures_dir: None,
         };
         let clean = tb.validate(tool, &args).unwrap();
         tb.execute(tool, &clean, &ctx)
@@ -1140,6 +1212,9 @@ mod tests {
             notes_dir: None,
             embedder: None,
             music: player.map(|p| p as &dyn crate::spotify::MusicPlayer),
+            user_text: None,
+            assist: None,
+            captures_dir: None,
         };
         let clean = tb.validate("poner_musica", &args).unwrap();
         tb.execute("poner_musica", &clean, &ctx)

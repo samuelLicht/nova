@@ -301,6 +301,20 @@ export function Settings() {
         <p className="mt-2 text-xs text-fg-3">
           Busca tus recuerdos por significado, en tu PC. El recomendado es <code className="font-mono">qwen3-embedding:0.6b</code>.
         </p>
+        <label className="mt-4 block text-sm">
+          <span className="mb-1.5 block text-fg-3">Modelo para ver la pantalla</span>
+          <input
+            className={inputClass}
+            value={draft.ai.vision_model}
+            placeholder="Vacío: el mismo de la conversación"
+            spellCheck={false}
+            onChange={(e) => update((c) => (c.ai.vision_model = e.target.value.trim()))}
+          />
+        </label>
+        <p className="mt-2 text-xs text-fg-3">
+          Lo uso cuando me pides mirar tu pantalla. Si el de la conversación no ve imágenes, pon uno que sí, como{" "}
+          <code className="font-mono">qwen3-vl:8b</code>.
+        </p>
         <div className="mt-4">
           <Toggle
             label="Pensar antes de responder"

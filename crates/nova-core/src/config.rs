@@ -180,6 +180,8 @@ pub struct AiConfig {
     pub context_tokens: u32,
     /// Modelo de Ollama para buscar recuerdos por significado. Vacío lo apaga.
     pub embed_model: String,
+    /// Modelo de Ollama para mirar la pantalla. Vacío usa el de la conversación.
+    pub vision_model: String,
 }
 
 impl Default for AiConfig {
@@ -191,6 +193,7 @@ impl Default for AiConfig {
             think: false,
             context_tokens: 8192,
             embed_model: crate::memory::DEFAULT_EMBED_MODEL.into(),
+            vision_model: String::new(),
         }
     }
 }
@@ -487,15 +490,17 @@ impl Config {
                 "el contexto debe estar entre 2048 y 65536 tokens".into(),
             ));
         }
-        let embed = self.ai.embed_model.trim();
-        if embed.len() > 100
-            || !embed
-                .chars()
-                .all(|c| c.is_ascii_alphanumeric() || "._-:/".contains(c))
-        {
-            return Err(NovaError::Config(format!(
-                "«{embed}» no parece un nombre de modelo de Ollama"
-            )));
+        for extra in [&self.ai.embed_model, &self.ai.vision_model] {
+            let name = extra.trim();
+            if name.len() > 100
+                || !name
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "._-:/".contains(c))
+            {
+                return Err(NovaError::Config(format!(
+                    "«{name}» no parece un nombre de modelo de Ollama"
+                )));
+            }
         }
         if !INITIATIVE_LEVELS.contains(&self.proactive.level.as_str()) {
             return Err(NovaError::Config(

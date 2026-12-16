@@ -280,7 +280,8 @@ impl Turn<'_> {
                 let name = call.function.name.as_str();
                 let outcome = if intent::asks_for(self.toolbox, name, user_text) {
                     acted = true;
-                    let outcome = self.run_tool(&call_id, name, &call.function.arguments, emit);
+                    let outcome =
+                        self.run_tool(&call_id, name, &call.function.arguments, user_text, emit);
                     emit(ChatEvent::ToolResult {
                         id: call_id,
                         ok: outcome.ok,
@@ -324,14 +325,19 @@ impl Turn<'_> {
         call_id: &str,
         name: &str,
         args: &Value,
+        user_text: &str,
         emit: &mut dyn FnMut(ChatEvent),
     ) -> ToolOutcome {
+        let tools = ToolContext {
+            user_text: Some(user_text),
+            ..self.tools
+        };
         let spec = self.toolbox.get(name);
         let risk = spec.map(|s| s.risk).unwrap_or(Risk::Lectura);
         let mut needs_confirmation = risk == Risk::Peligrosa;
         let mut target = None;
         if needs_confirmation {
-            match self.toolbox.target(name, args, &self.tools) {
+            match self.toolbox.target(name, args, &tools) {
                 // No va a hacer nada (por ejemplo, no sabe qué recuerdo es): no pregunta.
                 Some(None) => needs_confirmation = false,
                 Some(Some(text)) => target = Some(text),
@@ -362,7 +368,7 @@ impl Turn<'_> {
                         "cancelada",
                     )
                 } else {
-                    let outcome = self.toolbox.execute(name, &clean, &self.tools);
+                    let outcome = self.toolbox.execute(name, &clean, &tools);
                     let status = if outcome.ok { "ok" } else { "error" };
                     (outcome, status)
                 }
@@ -536,6 +542,9 @@ mod tests {
                     notes_dir: None,
                     embedder: None,
                     music: None,
+                    user_text: None,
+                    assist: None,
+                    captures_dir: None,
                 },
                 confirmer: &confirmer,
                 settings: TurnSettings {

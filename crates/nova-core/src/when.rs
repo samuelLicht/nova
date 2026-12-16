@@ -139,6 +139,36 @@ fn exact(text: &str, offset: FixedOffset) -> Option<When> {
     })
 }
 
+/// Si `text` es una fecha exacta (`2026-12-18T13:30`), revisa que el usuario
+/// haya dicho ese día en `said`. Los modelos pequeños a veces copian la fecha
+/// de un ejemplo: con «hoy a la 1:30» mandaban el 18 de diciembre.
+pub fn check_exact_was_said(text: &str, said: &str, when: &When) -> Result<()> {
+    if said.trim().is_empty() || exact(text, *when.at.offset()).is_none() {
+        return Ok(());
+    }
+    let day = when.at.day();
+    let norm = normalize(said);
+    let says_day = norm
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .any(|w| number(w) == Some(day) || w.parse::<u32>() == Ok(day));
+    // También vale si escribió la fecha completa, como 18/12 o 2026-12-18.
+    let date = when.at.date_naive();
+    let written = [
+        date.format("%Y-%m-%d").to_string(),
+        date.format("%d/%m").to_string(),
+        date.format("%-d/%-m").to_string(),
+    ];
+    if says_day || written.iter().any(|d| norm.contains(d.as_str())) {
+        return Ok(());
+    }
+    Err(NovaError::Tool(
+        "el usuario no dijo esa fecha. Vuelve a llamar la herramienta con la fecha y hora \
+         tal como las dijo el usuario (por ejemplo 'hoy a la 1:30'), sin convertirlas"
+            .into(),
+    ))
+}
+
 /// Interpreta una fecha y hora. `now` da el día de hoy y la zona horaria.
 pub fn parse_when(text: &str, now: DateTime<FixedOffset>) -> Result<When> {
     parse_when_near(text, now, None)
@@ -158,7 +188,7 @@ pub fn parse_when_near(
     }
     let unknown = || {
         NovaError::Tool(format!(
-            "no entendí la fecha «{text}»; usa por ejemplo 'mañana a las 6 pm' o 2026-12-18T18:00"
+            "no entendí la fecha «{text}»; pásala con las palabras del usuario, por ejemplo 'mañana a las 6 pm'"
         ))
     };
     let norm = normalize(text);
@@ -498,6 +528,31 @@ mod tests {
     /// Martes 15 de diciembre de 2026, 3:00 p. m. en Bogotá.
     fn now() -> DateTime<FixedOffset> {
         DateTime::parse_from_rfc3339("2026-12-15T15:00:00-05:00").unwrap()
+    }
+
+    fn check(model_text: &str, said: &str) -> bool {
+        let parsed = parse_when(model_text, now()).unwrap();
+        check_exact_was_said(model_text, said, &parsed).is_ok()
+    }
+
+    #[test]
+    fn exact_dates_must_come_from_the_user() {
+        // El modelo copió una fecha que nadie dijo.
+        assert!(!check(
+            "2026-12-18T18:00",
+            "agenda reunión prueba hoy a la 1:30"
+        ));
+        // Las palabras del usuario siempre pasan.
+        assert!(check(
+            "hoy a la 1:30",
+            "agenda reunión prueba hoy a la 1:30"
+        ));
+        // Si el usuario dijo el día, la fecha exacta vale.
+        assert!(check("2026-12-18T18:00", "agéndame el 18 a las 6 pm"));
+        assert!(check("2026-12-18T18:00", "ponlo el dieciocho a las seis"));
+        assert!(check("2026-12-18T18:00", "cita el 18/12 a las 6"));
+        // Sin texto del usuario (rutinas) no se revisa.
+        assert!(check("2026-12-18T18:00", ""));
     }
 
     fn at(text: &str) -> String {

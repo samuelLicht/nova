@@ -650,6 +650,9 @@ mod tests {
             notes_dir: None,
             embedder: Some(&e),
             music: None,
+            user_text: None,
+            assist: None,
+            captures_dir: None,
         };
         let args = tb.validate(tool, &args).unwrap();
         tb.execute(tool, &args, &ctx)
@@ -715,6 +718,9 @@ mod tests {
             notes_dir: None,
             embedder: Some(&e),
             music: None,
+            user_text: None,
+            assist: None,
+            captures_dir: None,
         };
         let tb = Toolbox::default();
         assert_eq!(

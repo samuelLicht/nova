@@ -7,6 +7,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use nova_core::agent::{ChatEvent, Confirmer, Turn, TurnSettings};
+use nova_core::assist::OllamaAssist;
 use nova_core::chats::{Conversation, StoredMessage};
 use nova_core::config::Config;
 use nova_core::diagnostics;
@@ -201,6 +202,14 @@ pub fn is_running(state: &AppState) -> bool {
     state.chat.running.lock().unwrap().is_some()
 }
 
+/// Imágenes\NOVA\Capturas, donde se guardan los pantallazos.
+pub fn captures_dir(app: &AppHandle) -> Option<std::path::PathBuf> {
+    app.path()
+        .picture_dir()
+        .ok()
+        .map(|d| d.join("NOVA").join("Capturas"))
+}
+
 /// El modelo de embeddings local, si está configurado.
 pub fn embedder_for(config: &Config) -> Option<OllamaEmbedder> {
     let model = config.ai.embed_model.trim();
@@ -231,6 +240,14 @@ fn run_turn(
     let embedder = embedder_for(&config);
     let embedder_ref = embedder.as_ref().map(|e| e as &dyn Embedder);
     let music = crate::music::player(app);
+    let captures_dir = captures_dir(app);
+    let assist = OllamaAssist::new(
+        &config.ai.ollama_url,
+        &model,
+        &config.ai.vision_model,
+        config.ai.keep_alive_secs,
+        config.ai.context_tokens,
+    );
     // Si falla la memoria, el turno sigue sin ella.
     let memories = Memories::new(&state.db)
         .context_for(text, embedder_ref, 8)
@@ -246,6 +263,9 @@ fn run_turn(
             notes_dir: notes_dir.as_deref(),
             embedder: embedder_ref,
             music: music.as_deref().map(|m| m as &dyn MusicPlayer),
+            user_text: None,
+            assist: Some(&assist),
+            captures_dir: captures_dir.as_deref(),
         },
         confirmer: state.chat.confirms.as_ref(),
         settings: TurnSettings {

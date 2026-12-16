@@ -36,6 +36,8 @@ export interface Config {
     context_tokens: number;
     /** Modelo de Ollama para buscar recuerdos por significado; vacío solo busca por palabras. */
     embed_model: string;
+    /** Modelo de Ollama para mirar la pantalla; vacío usa el de la conversación. */
+    vision_model: string;
   };
   permissions: { allowed_folders: string[] };
   performance: { profile: PerformanceProfile };

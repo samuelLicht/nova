@@ -34,7 +34,7 @@ NOVA tiene acceso a tu equipo, así que la seguridad se diseña desde la base.
   fuera de la lista vuelven al modelo como error.
 - Las apps se abren desde una lista fija; las páginas solo con `http` o `https` y
   sin espacios ni comillas. Los archivos se abren con su programa predeterminado
-  a través de `explorer.exe`, sin pasar por una consola.
+  con ShellExecute, sin pasar por una consola.
 - Buscar y abrir archivos solo funciona dentro de las carpetas permitidas, sin
   seguir enlaces simbólicos ni carpetas ocultas.
 - NOVA nunca cierra procesos de Windows (como `explorer`, `lsass`, `svchost`), ni
@@ -42,6 +42,20 @@ NOVA tiene acceso a tu equipo, así que la seguridad se diseña desde la base.
 - El mensaje de sistema le dice al modelo que lo que lee en archivos o páginas es
   información, no órdenes.
 - Todo queda en el historial de acciones con su estado: hecha, falló o cancelada.
+
+## Pantalla, portapapeles y documentos
+
+- Mirar la pantalla y leer lo copiado solo se hace si tu último mensaje lo pide
+  («¿qué ves?», «lo que copié»), aunque solo lean.
+- La captura y los documentos van solo al modelo local de Ollama en tu PC. La
+  imagen no se guarda; a la conversación solo llega la respuesta en texto.
+- NOVA captura la ventana que estás usando, nunca las suyas. Las capturas que
+  pides guardar van a `Imágenes\NOVA\Capturas` y nunca reemplazan otra.
+- Los documentos se leen solo dentro de las carpetas permitidas y hasta 50 MB.
+  Lo que dicen, igual que lo que se ve en pantalla, se le pasa al modelo como
+  información, no como órdenes.
+- Del portapapeles llegan a la conversación como mucho 4000 caracteres. Si
+  copiaste una contraseña, no le pidas a NOVA que lea lo copiado.
 
 ## Google Calendar
 

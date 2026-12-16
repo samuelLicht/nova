@@ -106,6 +106,7 @@ fn run_routine(app: &AppHandle, state: &AppState, routine: &Routine) -> CmdResul
         .ok()
         .map(|d| d.join("NOVA").join("Notas"));
     let music = crate::music::player(app);
+    let captures_dir = crate::chat::captures_dir(app);
     let ctx = ToolContext {
         allowed_folders: &config.permissions.allowed_folders,
         host: host.as_ref(),
@@ -115,6 +116,9 @@ fn run_routine(app: &AppHandle, state: &AppState, routine: &Routine) -> CmdResul
         music: music
             .as_deref()
             .map(|m| m as &dyn nova_core::spotify::MusicPlayer),
+        user_text: None,
+        assist: None,
+        captures_dir: captures_dir.as_deref(),
     };
     let results = routines::run(routine, &Toolbox::default(), &ctx);
     let summary = routines::summary(&routine.name, &results);

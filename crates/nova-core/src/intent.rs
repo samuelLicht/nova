@@ -117,6 +117,28 @@ const YES: &[&str] = &[
     "si", "dale", "hazlo", "ok", "okay", "okey", "claro", "va", "porfa", "listo", "adelante",
     "yes", "sale", "bueno", "perfecto", "venga", "exacto", "eso", "hagale", "procede",
 ];
+const SCREEN: &[&str] = &[
+    "pantall", "ves", "ver", "veas", "veo", "mira", "mire", "mires", "miras", "fija", "fijat",
+    "revis", "ventan", "error", "aparec", "screen", "abierto", "esto",
+];
+const CAPTURE: &[&str] = &["captur", "pantallaz", "screenshot", "foto"];
+const LOCK: &[&str] = &["bloque", "lock"];
+const BRIGHT: &[&str] = &[
+    "brill", "luz", "oscur", "clar", "sube", "subi", "subel", "baja", "baje", "bajal", "monitor",
+    "pantall",
+];
+const CLIPBOARD: &[&str] = &[
+    "copi",
+    "portapapel",
+    "pega",
+    "pegue",
+    "pegad",
+    "pegal",
+    "clipboard",
+];
+/// Herramientas que solo leen pero ven algo privado: también esperan que el
+/// usuario las pida.
+const PRIVATE_READS: &[&str] = &["ver_pantalla", "portapapeles_leer"];
 /// Un «sí» cuenta como permiso solo si el mensaje es corto.
 const SHORT_REPLY_WORDS: usize = 6;
 
@@ -140,6 +162,11 @@ fn triggers(tool: &str) -> Option<Vec<&'static [&'static str]>> {
         "memoria_olvidar" => vec![DELETE],
         "rutina_ejecutar" => vec![ROUTINE, OPEN],
         "rutina_crear" => vec![ROUTINE, SETUP],
+        "ver_pantalla" => vec![SCREEN],
+        "captura_pantalla" => vec![CAPTURE],
+        "bloquear_pc" => vec![LOCK],
+        "brillo" => vec![BRIGHT],
+        "portapapeles_leer" | "copiar_texto" => vec![CLIPBOARD],
         _ => return None,
     })
 }
@@ -196,6 +223,11 @@ const ACTION_TOOLS: &[&str] = &[
     "memoria_guardar",
     "rutina_ejecutar",
     "rutina_crear",
+    "ver_pantalla",
+    "captura_pantalla",
+    "bloquear_pc",
+    "brillo",
+    "copiar_texto",
 ];
 
 /// El texto con el que se revisa el pedido. Si NOVA terminó su respuesta
@@ -321,7 +353,7 @@ pub fn claims_action(reply: &str) -> bool {
 /// `true` si el último mensaje del usuario permite correr `tool`.
 pub fn asks_for(toolbox: &Toolbox, tool: &str, user_text: &str) -> bool {
     match toolbox.get(tool) {
-        Some(spec) if spec.risk != Risk::Lectura => {}
+        Some(spec) if spec.risk != Risk::Lectura || PRIVATE_READS.contains(&tool) => {}
         _ => return true,
     }
     let Some(groups) = triggers(tool) else {
@@ -386,6 +418,16 @@ mod tests {
         assert!(ok("poner_musica", "Abre Spotify y busca Francesc Limon."));
         assert!(ok("poner_musica", "quiero escuchar algo de Bad Bunny"));
         assert!(ok("poner_musica", "ponme música de Francesc Limon"));
+        assert!(ok("ver_pantalla", "¿qué ves en mi pantalla?"));
+        assert!(ok("ver_pantalla", "mira este error y dime qué hago"));
+        assert!(ok("ver_pantalla", "qué dice esto"));
+        assert!(ok("captura_pantalla", "toma una captura"));
+        assert!(ok("captura_pantalla", "hazme un pantallazo"));
+        assert!(ok("bloquear_pc", "bloquea el pc"));
+        assert!(ok("brillo", "baja el brillo"));
+        assert!(ok("brillo", "está muy clara la pantalla"));
+        assert!(ok("copiar_texto", "cópiame el correo"));
+        assert!(ok("portapapeles_leer", "qué opinas de lo que copié"));
     }
 
     #[test]
@@ -403,6 +445,9 @@ mod tests {
         assert!(!ok("memoria_guardar", "qué hora es?"));
         assert!(!ok("memoria_olvidar", "qué sabes de mí?"));
         assert!(!ok("rutina_ejecutar", "cuéntame un chiste"));
+        assert!(!ok("ver_pantalla", "cuéntame un chiste"));
+        assert!(!ok("portapapeles_leer", "qué hora es?"));
+        assert!(!ok("bloquear_pc", "qué tengo hoy?"));
     }
 
     #[test]

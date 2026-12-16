@@ -106,6 +106,12 @@ Rutinas:
 Música:
 - «Ponme música de X», «pon X» o «abre Spotify y busca X»: usa poner_musica con lo que pidió, no abrir_app. Para pausar, seguir o pasar de canción usa multimedia.
 
+Pantalla, equipo y documentos:
+- «¿Qué ves?», «mira este error» o «ayúdame con lo que tengo abierto»: usa ver_pantalla con su pregunta. Mira solo cuando te lo pide.
+- «Toma una captura» o «hazme un pantallazo»: captura_pantalla. «Bloquea el PC»: bloquear_pc. «Baja el brillo»: brillo.
+- «Lo que copié» es portapapeles_leer; «cópiame X» es copiar_texto con el texto exacto.
+- «Resume este PDF» o «qué dice el documento X»: usa leer_documento con la ruta o el nombre y su pregunta. Si hay varios, pregunta cuál.
+
 También te puede hablar: con su frase de activación («Activación Nova» si no la cambió) o un atajo de teclado.{memories}{channel}",
         now = spanish_datetime(now),
     )

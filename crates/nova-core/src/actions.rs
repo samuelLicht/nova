@@ -19,10 +19,11 @@ use crate::recurrence::{from_words, REPEAT_OPTIONS};
 use crate::tools::{
     MediaKey, OpenTarget, Param, ParamKind, Risk, ToolContext, ToolOutcome, ToolSpec,
 };
-use crate::when::{parse_duration, parse_when, parse_when_near};
+use crate::when::{self, parse_duration, When};
 
-const WHEN: &str = "Fecha y hora tal como la dijo el usuario (por ejemplo 'mañana a las 6 pm', \
-                    'el viernes a las 7', 'en 20 minutos') o exacta como 2026-12-18T18:00.";
+const WHEN: &str = "Fecha y hora con las mismas palabras del usuario, sin convertirla (por \
+                    ejemplo 'hoy a la 1:30', 'mañana a las 6 pm', 'el viernes a las 7', \
+                    'en 20 minutos'). NOVA calcula el día.";
 const REPEAT: &str = "Si se repite: no, diario, lunes_a_viernes, fines_de_semana, semanal \
                       (mismo día cada semana) o dias (y entonces di cuáles en 'dias').";
 const DAYS: &str = "Solo con repetir=dias: los días, por ejemplo 'lunes, miércoles y viernes'.";
@@ -299,10 +300,26 @@ fn conflicts_text(conflicts: &[Occurrence], now: DateTime<FixedOffset>) -> Strin
     format!(" Ojo: se cruza con {}.", list.join(", "))
 }
 
+/// La fecha que dijo el usuario. Si el modelo la convirtió a una fecha exacta
+/// que el usuario no dijo (por ejemplo, copió una de ejemplo), se le pide que
+/// pase las palabras del usuario.
+fn when_said(
+    text: &str,
+    now: DateTime<FixedOffset>,
+    base: Option<DateTime<FixedOffset>>,
+    ctx: &ToolContext,
+) -> Result<When> {
+    let parsed = when::parse_when_near(text, now, base)?;
+    if let Some(said) = ctx.user_text {
+        when::check_exact_was_said(text, said, &parsed)?;
+    }
+    Ok(parsed)
+}
+
 fn agenda_crear(args: &Map<String, Value>, ctx: &ToolContext) -> Result<ToolOutcome> {
     let text = |key: &str| args.get(key).and_then(Value::as_str);
     let (agenda, now) = agenda(ctx)?;
-    let when = parse_when(text("cuando").unwrap_or_default(), now)?;
+    let when = when_said(text("cuando").unwrap_or_default(), now, None, ctx)?;
     if !when.has_time {
         return Err(NovaError::Tool(
             "falta la hora del evento; pregúntale al usuario a qué hora".into(),
@@ -441,7 +458,7 @@ fn agenda_cambiar(args: &Map<String, Value>, ctx: &ToolContext) -> Result<ToolOu
         ..Default::default()
     };
     if let Some(w) = text("cuando") {
-        let when = parse_when_near(w, now, Some(old.start))?;
+        let when = when_said(w, now, Some(old.start), ctx)?;
         change.start = Some(if when.has_time {
             when.at
         } else {
@@ -602,7 +619,7 @@ fn agenda_borrar(reference: Option<&str>, ctx: &ToolContext) -> Result<ToolOutco
 fn recordatorio_crear(args: &Map<String, Value>, ctx: &ToolContext) -> Result<ToolOutcome> {
     let text = |key: &str| args.get(key).and_then(Value::as_str);
     let (agenda, now) = agenda(ctx)?;
-    let when = parse_when(text("cuando").unwrap_or_default(), now)?;
+    let when = when_said(text("cuando").unwrap_or_default(), now, None, ctx)?;
     if when.at <= now {
         return Err(NovaError::Tool(
             "esa hora ya pasó; pide una hora futura".into(),
@@ -667,7 +684,7 @@ fn recordatorio_posponer(
         None => now + Duration::minutes(10),
         Some(t) => match parse_duration(t) {
             Ok(d) => now + d,
-            Err(_) => parse_when(t, now)?.at,
+            Err(_) => when_said(t, now, None, ctx)?.at,
         },
     };
     if until <= now {
@@ -699,7 +716,7 @@ fn tarea_crear(
 ) -> Result<ToolOutcome> {
     let (agenda, now) = agenda(ctx)?;
     let due_on = due
-        .map(|d| parse_when(d, now).map(|w| w.at.date_naive()))
+        .map(|d| when_said(d, now, None, ctx).map(|w| w.at.date_naive()))
         .transpose()?;
     let task = agenda.create_task(title, priority.unwrap_or("normal"), due_on)?;
     let due_text = task
@@ -1294,6 +1311,9 @@ mod tests {
             notes_dir: Some(&env.notes),
             embedder: None,
             music: None,
+            user_text: None,
+            assist: None,
+            captures_dir: None,
         };
         let clean = tb.validate(tool, &args).unwrap();
         tb.execute(tool, &clean, &ctx)
