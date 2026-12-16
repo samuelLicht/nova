@@ -46,6 +46,18 @@ def heard_phrase(text: str, phrases: list[str]) -> bool:
     return bool(heard & wanted)
 
 
+# Lecturas que Vosk devuelve de cada trozo. Basta que una traiga la frase: con
+# una sola, una voz baja o rápida se volvía «[unk]» y NOVA no despertaba.
+ALTERNATIVES = 5
+
+
+def heard_texts(result: dict) -> list[str]:
+    """Los textos de un resultado de Vosk, con o sin lecturas alternativas."""
+    if "alternatives" in result:
+        return [str(a.get("text", "")) for a in result["alternatives"]]
+    return [str(result.get("text", ""))]
+
+
 def pcm16(audio: np.ndarray) -> bytes:
     """Audio de -1 a 1 en el formato que espera Vosk."""
     return (np.clip(audio, -1.0, 1.0) * 32767).astype("<i2").tobytes()
@@ -67,6 +79,7 @@ class VoskSpotter:
         from vosk import KaldiRecognizer
 
         recognizer = KaldiRecognizer(self.model, SAMPLE_RATE, self.grammar)
+        recognizer.SetMaxAlternatives(ALTERNATIVES)
         recognizer.AcceptWaveform(pcm16(audio))
-        text = json.loads(recognizer.FinalResult()).get("text", "")
-        return heard_phrase(text, self.phrases)
+        result = json.loads(recognizer.FinalResult())
+        return any(heard_phrase(text, self.phrases) for text in heard_texts(result))

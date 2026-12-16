@@ -158,6 +158,9 @@ proyecto usa [versionado semántico](https://semver.org/lang/es/).
 
 ### Corregido
 
+- El detector de activación propio a veces se comía la frase dicha bajito o
+  rápido: ahora revisa varias lecturas de Vosk antes de descartarla. En modo
+  estricto también vale «Olle Nova», como Whisper suele escribir «Oye Nova».
 - Agenda: el modelo copiaba la fecha de ejemplo de la herramienta y «hoy a la
   1:30» quedaba para otro día. Ahora pasa la fecha con tus palabras y, si manda
   una fecha exacta que no dijiste, NOVA se la devuelve para que la corrija.

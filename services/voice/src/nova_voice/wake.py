@@ -24,7 +24,8 @@ VARIANTS: dict[str, frozenset[str]] = {
 # «he», «eh», «hay» o «novas» aparecen solos en canciones y videos.
 STRICT_VARIANTS: dict[str, frozenset[str]] = {
     "hey": frozenset({"hey", "hei", "ey", "jey"}),
-    "oye": frozenset({"oye", "oie", "oyé"}),
+    # «Olle» es como Whisper base suele escribir «oye» dicho rápido.
+    "oye": frozenset({"oye", "oie", "oyé", "olle"}),
     "nova": frozenset({"nova", "noba", "nóva"}),
     "activacion": frozenset({"activacion", "activasion"}),
 }

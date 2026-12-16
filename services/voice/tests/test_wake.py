@@ -15,6 +15,7 @@ PHRASES = ["hey nova", "oye nova"]
         "Oyenova",
         "¡Oye, Nova!",
         "Inova, cuál es",
+        "Olle Nova, qué hora es",
     ],
 )
 def test_finds_phrase_with_whisper_spellings(heard: str) -> None:
