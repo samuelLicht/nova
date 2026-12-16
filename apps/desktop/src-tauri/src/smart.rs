@@ -6,12 +6,14 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use chrono::{DateTime, FixedOffset, Timelike};
 use nova_core::briefing::{self, OpenMeteo, WeatherSource};
 use nova_core::config::{parse_clock, Config};
+use nova_core::file_index::FileIndex;
 use nova_core::llm::{has_model, Ollama};
-use nova_core::memory::{Memories, Memory, KINDS};
+use nova_core::memory::{Embedder, Memories, Memory, KINDS};
 use nova_core::proactive::{self, Intervention, Outcome, Proactive, Situation};
 use nova_core::routines::{self, allowed_in_routine, Routine, RoutineInput, Routines};
 use nova_core::tools::{ParamKind, SystemHost, ToolContext, Toolbox};
@@ -152,10 +154,36 @@ fn index_soon(app: &AppHandle) {
                     Err(e) => log::debug!("no pude indexar recuerdos: {e}"),
                 }
             }
+            refresh_files(&app, &state, &config);
             INDEXING.store(false, Ordering::Release);
         });
     if spawned.is_err() {
         INDEXING.store(false, Ordering::Release);
+    }
+}
+
+/// Cuánto lee de documentos cada vuelta en segundo plano.
+const FILE_INDEX_BUDGET: Duration = Duration::from_secs(45);
+
+/// Pone al día el índice de documentos, sin estorbar mientras juegas.
+fn refresh_files(app: &AppHandle, state: &AppState, config: &Config) {
+    let index = FileIndex::new(&state.db);
+    let folders = &config.permissions.allowed_folders;
+    if !config.permissions.search_contents || folders.is_empty() {
+        if let Err(e) = index.clear() {
+            log::debug!("no pude borrar el índice de documentos: {e}");
+        }
+        return;
+    }
+    if crate::gaming::is_on(app) {
+        return;
+    }
+    let embedder = crate::chat::embedder_for(config);
+    let embedder = embedder.as_ref().map(|e| e as &dyn Embedder);
+    match index.refresh(folders, embedder, FILE_INDEX_BUDGET) {
+        Ok(p) if p.pending > 0 => log::debug!("índice de documentos: faltan {}", p.pending),
+        Ok(_) => {}
+        Err(e) => log::debug!("no pude poner al día el índice de documentos: {e}"),
     }
 }
 

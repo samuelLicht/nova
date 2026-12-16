@@ -61,6 +61,13 @@ NOVA tiene acceso a tu equipo, así que la seguridad se diseña desde la base.
 - El dictado escribe únicamente en la ventana que tenías activa cuando lo
   pediste. Si no puede ponerla al frente, no escribe. Al historial solo va
   cuántos caracteres escribió, no el texto.
+- Traducir lo que se ve o lo copiado también espera a que lo pidas
+  («tradúceme…», «pásalo al inglés») y usa solo el modelo local.
+- La búsqueda por contenido guarda trozos de texto y sus vectores en `nova.db`,
+  solo de las carpetas permitidas, y nada sale del PC. Si quitas una carpeta o
+  borras un archivo, sus trozos se borran del índice en la siguiente vuelta; si
+  apagas «Buscar por lo que dicen», se borra todo el índice. No lee archivos
+  ocultos, temporales de Office ni accesos directos, y mientras juegas no indexa.
 
 ## Resumen de la mañana y clima
 

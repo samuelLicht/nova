@@ -16,6 +16,7 @@ pub mod diagnostics;
 pub mod documents;
 pub mod engine;
 pub mod error;
+pub mod file_index;
 pub mod gaming;
 pub mod google;
 pub mod intent;

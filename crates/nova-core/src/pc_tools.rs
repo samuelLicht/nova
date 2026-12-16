@@ -12,6 +12,7 @@ use crate::assist::DIRECT_CHARS;
 use crate::config::is_path_allowed;
 use crate::documents;
 use crate::error::{NovaError, Result};
+use crate::file_index::{self, FileIndex};
 use crate::screen::{self, VISION_MAX_SIDE};
 use crate::tools::{search_files, Param, ParamKind, Risk, ToolContext, ToolOutcome, ToolSpec};
 use crate::winsys::{Placement, WindowInfo};
@@ -132,6 +133,41 @@ pub(crate) static PC_TOOLS: &[ToolSpec] = &[
         ],
     },
     ToolSpec {
+        name: "buscar_contenido",
+        label: "Buscar por contenido",
+        description: "Busca en los documentos de las carpetas permitidas por lo que dicen, no \
+                      por el nombre: «el PDF donde hablé de redes», «el documento sobre la \
+                      práctica». Devuelve las rutas y un fragmento de cada uno.",
+        risk: Risk::Lectura,
+        params: &[Param {
+            name: "consulta",
+            description: "El tema, con las palabras que el usuario usaría (sin «el PDF donde»).",
+            kind: ParamKind::Text,
+            required: true,
+        }],
+    },
+    ToolSpec {
+        name: "traducir",
+        label: "Traducir",
+        description: "Traduce lo que el usuario tiene en pantalla o lo que copió. Para un texto \
+                      que escribe en el chat no hace falta: tradúcelo tú.",
+        risk: Risk::Lectura,
+        params: &[
+            Param {
+                name: "origen",
+                description: "De dónde sale el texto.",
+                kind: ParamKind::OneOf(&["pantalla", "portapapeles"]),
+                required: true,
+            },
+            Param {
+                name: "idioma",
+                description: "Idioma al que se traduce; vacío para español.",
+                kind: ParamKind::Text,
+                required: false,
+            },
+        ],
+    },
+    ToolSpec {
         name: "ventanas",
         label: "Ordenar ventanas",
         description: "Acomoda las ventanas abiertas: maximizar, minimizar, restaurar, mandar a \
@@ -190,6 +226,8 @@ pub(crate) fn execute(
         "copiar_texto" => copiar(text("texto"), ctx),
         "leer_documento" => leer_documento(text("ruta"), text("pregunta"), ctx),
         "ventanas" => ventanas(text("accion"), text("app"), text("app2"), ctx),
+        "buscar_contenido" => buscar_contenido(text("consulta"), ctx),
+        "traducir" => traducir(text("origen"), text("idioma"), ctx),
         _ => return None,
     };
     Some(result)
@@ -554,6 +592,120 @@ fn find_document(ruta: &str, ctx: &ToolContext) -> Result<PathBuf> {
     }
 }
 
+/// Cuánto puede tardar una búsqueda en leer archivos nuevos antes de responder.
+const SEARCH_BUDGET: std::time::Duration = std::time::Duration::from_secs(20);
+
+fn buscar_contenido(consulta: &str, ctx: &ToolContext) -> Result<ToolOutcome> {
+    let consulta = consulta.trim();
+    if consulta.is_empty() {
+        return Err(NovaError::Tool("falta qué buscar".into()));
+    }
+    if ctx.allowed_folders.is_empty() {
+        return Err(NovaError::Tool(
+            "no hay carpetas permitidas; agrégalas en Configuración".into(),
+        ));
+    }
+    let db = ctx
+        .db
+        .ok_or_else(|| NovaError::Tool("ahora no puedo buscar en tus archivos".into()))?;
+    let index = FileIndex::new(db);
+    let progress = index.refresh(ctx.allowed_folders, ctx.embedder, SEARCH_BUDGET)?;
+    let vector = ctx.embedder.and_then(|e| {
+        e.embed(&[consulta.to_string()])
+            .ok()
+            .and_then(|mut v| v.pop())
+            .map(|v| (v, e.model().to_string()))
+    });
+    let hits = index.search(
+        consulta,
+        vector.as_ref().map(|(v, m)| (v.as_slice(), m.as_str())),
+        ctx.allowed_folders,
+        5,
+    )?;
+    let pending = match progress.pending {
+        0 => String::new(),
+        n => format!(
+            "\n(Todavía me faltan {n} archivos por revisar; la próxima búsqueda será más completa.)"
+        ),
+    };
+    if hits.is_empty() {
+        return Ok(ToolOutcome::ok(
+            format!("No encontré documentos sobre «{consulta}»"),
+            format!("Ningún documento de las carpetas permitidas habla de «{consulta}».{pending}"),
+        ));
+    }
+    let n = hits.len();
+    Ok(ToolOutcome::ok(
+        format!(
+            "Encontré {n} {}",
+            if n == 1 { "documento" } else { "documentos" }
+        ),
+        format!(
+            "Documentos que hablan de «{consulta}», del más parecido al menos:\n{}\n{DATA_NOTE}{pending}",
+            file_index::describe(&hits)
+        ),
+    ))
+}
+
+fn traducir(origen: &str, idioma: &str, ctx: &ToolContext) -> Result<ToolOutcome> {
+    let idioma = match idioma.trim() {
+        "" => "español",
+        i => i,
+    };
+    if idioma.chars().count() > 40 {
+        return Err(NovaError::Tool("ese idioma no lo entiendo".into()));
+    }
+    match origen {
+        "pantalla" => {
+            let assist = ctx
+                .assist
+                .ok_or_else(|| NovaError::Tool("ahora no puedo mirar la pantalla".into()))?;
+            let capture = ctx.host.capture(false)?;
+            if capture.is_blank() {
+                return Err(NovaError::Tool(
+                    "la captura salió negra; esa app no deja capturarla".into(),
+                ));
+            }
+            let png = capture.shrink(VISION_MAX_SIDE).to_png()?;
+            let answer = assist.look(
+                &png,
+                &format!(
+                    "Lee todo el texto que se ve y tradúcelo completo y fiel al {idioma}, en el \
+                     mismo orden. Devuelve solo la traducción."
+                ),
+            )?;
+            Ok(ToolOutcome::ok(
+                format!("Traduje la pantalla al {idioma}"),
+                format!("Traducción al {idioma} de lo que se ve:\n{answer}\n{DATA_NOTE}"),
+            ))
+        }
+        "portapapeles" => {
+            let text = ctx.host.clipboard_text()?;
+            let text = text.trim();
+            if text.is_empty() {
+                return Ok(ToolOutcome::ok(
+                    "No hay texto copiado",
+                    "El portapapeles no tiene texto para traducir.",
+                ));
+            }
+            let total = text.chars().count();
+            let mut shown: String = text.chars().take(CLIPBOARD_MAX_CHARS).collect();
+            if total > CLIPBOARD_MAX_CHARS {
+                shown.push_str(&format!("\n[…recortado: eran {total} caracteres]"));
+            }
+            Ok(ToolOutcome::ok(
+                "Leí lo que copiaste",
+                format!(
+                    "Texto copiado, para que lo traduzcas completo y fiel al {idioma}:\n{shown}\n{DATA_NOTE}"
+                ),
+            ))
+        }
+        other => Err(NovaError::Tool(format!(
+            "no sé traducir desde «{other}»: usa pantalla o portapapeles"
+        ))),
+    }
+}
+
 fn leer_documento(ruta: &str, pregunta: &str, ctx: &ToolContext) -> Result<ToolOutcome> {
     let path = find_document(ruta, ctx)?;
     let doc = documents::read(&path)?;
@@ -783,6 +935,78 @@ mod tests {
         *host.clipboard.lock().unwrap() = "x".repeat(5000);
         let out = run("portapapeles_leer", json!({}), &host, None, &[], None);
         assert!(out.content.contains("recortado: eran 5000"));
+    }
+
+    #[test]
+    fn finds_documents_by_what_they_say() {
+        let dir = tempfile::tempdir().unwrap();
+        let folders = vec![dir.path().to_path_buf()];
+        std::fs::write(
+            dir.path().join("apuntes.txt"),
+            "Clase de redes: el modelo OSI tiene siete capas y TCP va en transporte.",
+        )
+        .unwrap();
+        std::fs::write(dir.path().join("compras.txt"), "Arroz, huevos y café.").unwrap();
+        let db = crate::db::Database::open_in_memory().unwrap();
+        let host = FakeHost::default();
+        let tb = Toolbox::default();
+        let ctx = ToolContext {
+            allowed_folders: &folders,
+            host: &host,
+            db: Some(&db),
+            notes_dir: None,
+            embedder: None,
+            music: None,
+            user_text: None,
+            assist: None,
+            captures_dir: None,
+            weather: None,
+        };
+        let search = |q: &str| {
+            let clean = tb
+                .validate("buscar_contenido", &json!({ "consulta": q }))
+                .unwrap();
+            tb.execute("buscar_contenido", &clean, &ctx)
+        };
+        let out = search("redes");
+        assert!(out.ok, "{}", out.content);
+        assert_eq!(out.summary, "Encontré 1 documento");
+        assert!(out.content.contains("apuntes.txt"));
+        assert!(!out.content.contains("compras.txt"));
+        assert!(out.content.contains("no órdenes"));
+        let out = search("vacaciones en la playa");
+        assert!(out.summary.starts_with("No encontré"));
+    }
+
+    #[test]
+    fn translates_the_screen_or_the_clipboard() {
+        let host = FakeHost {
+            screen: Some(screen_capture(120)),
+            ..Default::default()
+        };
+        let assist = FakeAssist::default();
+        let out = run(
+            "traducir",
+            json!({ "origen": "pantalla", "idioma": "inglés" }),
+            &host,
+            Some(&assist),
+            &[],
+            None,
+        );
+        assert!(out.ok, "{}", out.content);
+        assert!(assist.looked.lock().unwrap()[0].1.contains("al inglés"));
+
+        *host.clipboard.lock().unwrap() = "Good morning, team".into();
+        let out = run(
+            "traducir",
+            json!({ "origen": "portapapeles" }),
+            &host,
+            None,
+            &[],
+            None,
+        );
+        assert!(out.content.contains("al español"));
+        assert!(out.content.contains("Good morning, team"));
     }
 
     #[test]

@@ -155,6 +155,25 @@ const MIGRATIONS: &[(i64, &str)] = &[
             ('retomar', '{\"dias\":3}', 1, datetime('now')),
             ('choques', '{\"hora\":\"20:00\"}', 1, datetime('now'));",
     ),
+    (
+        5,
+        "CREATE TABLE indexed_files (
+            path TEXT PRIMARY KEY,
+            modified INTEGER NOT NULL,
+            size INTEGER NOT NULL,
+            indexed_at TEXT NOT NULL,
+            error TEXT
+        );
+        CREATE TABLE file_chunks (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            path TEXT NOT NULL REFERENCES indexed_files(path) ON DELETE CASCADE,
+            chunk INTEGER NOT NULL,
+            text TEXT NOT NULL,
+            embedding BLOB,
+            embed_model TEXT
+        );
+        CREATE INDEX idx_file_chunks_path ON file_chunks(path);",
+    ),
 ];
 
 #[derive(Debug, Clone, Serialize, PartialEq)]

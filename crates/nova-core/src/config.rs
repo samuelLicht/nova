@@ -206,11 +206,23 @@ impl Default for AiConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PermissionsConfig {
     /// Carpetas a las que NOVA puede acceder. Fuera de ellas no lee ni escribe.
     pub allowed_folders: Vec<PathBuf>,
+    /// Guardar un índice local de lo que dicen los documentos de esas carpetas,
+    /// para buscarlos por tema.
+    pub search_contents: bool,
+}
+
+impl Default for PermissionsConfig {
+    fn default() -> Self {
+        Self {
+            allowed_folders: Vec::new(),
+            search_contents: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]

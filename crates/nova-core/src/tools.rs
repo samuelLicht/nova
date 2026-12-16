@@ -446,6 +446,12 @@ impl Default for Toolbox {
 }
 
 impl Toolbox {
+    /// El mismo juego sin la herramienta `name`, para lo que el usuario apagó.
+    pub fn without(mut self, name: &str) -> Self {
+        self.tools.retain(|t| t.name != name);
+        self
+    }
+
     pub fn specs(&self) -> &[&'static ToolSpec] {
         &self.tools
     }
@@ -542,7 +548,7 @@ impl Toolbox {
     }
 }
 
-fn strip_accents(s: &str) -> String {
+pub(crate) fn strip_accents(s: &str) -> String {
     s.chars()
         .map(|c| match c {
             'á' | 'à' | 'ä' => 'a',
@@ -603,9 +609,9 @@ fn fecha_hora(now: DateTime<FixedOffset>) -> ToolOutcome {
     )
 }
 
-const SKIP_DIRS: &[&str] = &["node_modules", "target", "__pycache__", "$recycle.bin"];
+pub(crate) const SKIP_DIRS: &[&str] = &["node_modules", "target", "__pycache__", "$recycle.bin"];
 const MAX_VISITED: usize = 25_000;
-const MAX_DEPTH: usize = 6;
+pub(crate) const MAX_DEPTH: usize = 6;
 const MAX_RESULTS: usize = 20;
 
 /// Busca por nombre sin salir de las carpetas permitidas.

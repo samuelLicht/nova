@@ -136,6 +136,10 @@ const CLIPBOARD: &[&str] = &[
     "pegal",
     "clipboard",
 ];
+const TRANSLATE: &[&str] = &[
+    "traduc", "translat", "ingles", "espanol", "frances", "aleman", "portugu", "italian", "idioma",
+    "english", "spanish",
+];
 const WINDOWS: &[&str] = &[
     "ventan",
     "maximiz",
@@ -161,7 +165,7 @@ const WINDOWS: &[&str] = &[
 ];
 /// Herramientas que solo leen pero ven algo privado: también esperan que el
 /// usuario las pida.
-const PRIVATE_READS: &[&str] = &["ver_pantalla", "portapapeles_leer"];
+const PRIVATE_READS: &[&str] = &["ver_pantalla", "portapapeles_leer", "traducir"];
 /// Un «sí» cuenta como permiso solo si el mensaje es corto.
 const SHORT_REPLY_WORDS: usize = 6;
 
@@ -191,6 +195,7 @@ fn triggers(tool: &str) -> Option<Vec<&'static [&'static str]>> {
         "brillo" => vec![BRIGHT],
         "portapapeles_leer" | "copiar_texto" => vec![CLIPBOARD],
         "ventanas" => vec![WINDOWS],
+        "traducir" => vec![TRANSLATE],
         _ => return None,
     })
 }
@@ -533,6 +538,15 @@ mod tests {
         assert!(!claims_action("¿Quieres que lo cambie a las 7?"));
         assert!(!claims_action("Son las 3:20 de la tarde."));
         assert!(!claims_action("Mañana tienes la reunión que creaste ayer."));
+    }
+
+    #[test]
+    fn translating_waits_for_the_request() {
+        assert!(ok("traducir", "tradúceme lo que tengo en pantalla"));
+        assert!(ok("traducir", "pásame al inglés lo que copié"));
+        assert!(!ok("traducir", "qué hora es"));
+        // Buscar por contenido solo lee tus carpetas: no espera palabras.
+        assert!(ok("buscar_contenido", "cuéntame un chiste"));
     }
 
     #[test]

@@ -229,7 +229,10 @@ fn run_turn(
     let model = chosen_model(state, &config);
     let host = state.chat.host()?;
     let backend = Ollama::new(&config.ai.ollama_url);
-    let toolbox = Toolbox::default();
+    let mut toolbox = Toolbox::default();
+    if !config.permissions.search_contents {
+        toolbox = toolbox.without("buscar_contenido");
+    }
     let folders = config.permissions.allowed_folders.clone();
     let notes_dir = app
         .path()

@@ -42,7 +42,7 @@ export interface Config {
     /** Modelo de Ollama para mirar la pantalla; vacío usa el de la conversación. */
     vision_model: string;
   };
-  permissions: { allowed_folders: string[] };
+  permissions: { allowed_folders: string[]; search_contents: boolean };
   performance: { profile: PerformanceProfile };
   startup: { autostart: boolean; start_minimized: boolean };
   engine: { python_path: string | null };

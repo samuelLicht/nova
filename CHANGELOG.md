@@ -33,6 +33,12 @@ proyecto usa [versionado semántico](https://semver.org/lang/es/).
 - Detector de activación propio: un modelo pequeño de Vosk corre en tu PC y
   revisa primero si sonó la frase; solo entonces se despierta Whisper. Se apaga
   en Configuración → Voz.
+- Buscar archivos por lo que dicen: «el PDF donde hablé de redes». NOVA lee
+  poco a poco los documentos de tus carpetas permitidas cuando el PC está
+  tranquilo y guarda un índice local. Se apaga en Configuración → Carpetas
+  permitidas.
+- Traducir lo que tienes en pantalla o lo que copiaste, al idioma que digas
+  (español si no dices otro), con el modelo local.
 
 - Estructura del proyecto: workspace de Cargo, workspace de pnpm y servicio Python.
 - `nova-core`: configuración TOML con validación y guardado atómico, base SQLite

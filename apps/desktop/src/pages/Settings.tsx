@@ -277,6 +277,14 @@ export function Settings() {
             <FolderPlus size={16} />
           </button>
         </div>
+        <div className="mt-4">
+          <Toggle
+            label="Buscar por lo que dicen"
+            description="NOVA lee poco a poco los documentos de estas carpetas cuando el PC está tranquilo y guarda un índice solo en tu equipo, para encontrar «el PDF donde hablé de redes». Si lo apagas, borra ese índice."
+            checked={draft.permissions.search_contents}
+            onChange={(v) => update((c) => (c.permissions.search_contents = v))}
+          />
+        </div>
       </Panel>
 
       <Panel title="Modelo de IA">
