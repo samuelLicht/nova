@@ -143,5 +143,5 @@ primera vez Windows SmartScreen pide tocar **Más información** y luego
 
 ## Licencia
 
-Por definir. Ojo: Kokoro depende de `espeak-ng` (GPL-3); ver
+[MIT](LICENSE). Ojo: Kokoro depende de `espeak-ng` (GPL-3); ver
 [ARCHITECTURE](docs/ARCHITECTURE.md#licencias-de-terceros).
